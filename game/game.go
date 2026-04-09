@@ -1,15 +1,22 @@
 package game
 
 import (
+	"embed"
 	"image"
 	"image/color"
+	_ "image/png"
+	"log"
+	"path/filepath"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+//go:embed asset/image
+var imageFS embed.FS
+
 const (
-	screenW = 416
-	screenH = 234
+	screenW = 512
+	screenH = 288
 )
 
 var (
@@ -17,15 +24,62 @@ var (
 	playerColor = color.RGBA{0, 0, 255, 255}
 )
 
+func loadImage(fileName string) *ebiten.Image {
+	f, err := imageFS.Open(filepath.ToSlash(filepath.Join("asset", "image", fileName)))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+
+	// Decode image data.
+	source, _, err := image.Decode(f)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return ebiten.NewImageFromImage(source)
+}
+
 type Game struct {
 	p *Player
+
+	l                *level
+	tileImages       []*ebiten.Image
+	backgroundImages []*ebiten.Image
 }
 
 func NewGame() *Game {
+	ebiten.SetScreenFilterEnabled(false)
+
 	g := &Game{
+		l: LoadLevel("01"),
 		p: NewPlayer(),
 	}
 	g.p.Y = screenH - 32 // TODO Add Player spawn entity in Tiled.
+
+	backgrounds := []string{
+		"desert_0",
+		"desert_1",
+		"desert_2",
+	}
+	for _, bgName := range backgrounds {
+		img := loadImage("desert/background/" + bgName + ".png")
+		g.backgroundImages = append(g.backgroundImages, img)
+	}
+
+	tileImage := loadImage("desert/tile/tiles.png")
+
+	t := g.l.m.Tilesets[0]
+	g.tileImages = make([]*ebiten.Image, t.TileCount)
+
+	var y int
+	for i := 0; i < t.TileCount; i++ {
+		x := i % t.Columns
+		if x == 0 && i != 0 {
+			y++
+		}
+		r := image.Rect(x*16, y*16, (x+1)*16, (y+1)*16)
+		g.tileImages[i] = tileImage.SubImage(r).(*ebiten.Image)
+	}
 	return g
 }
 
@@ -56,7 +110,7 @@ func (g *Game) Update() error {
 	}
 
 	// Apply gravity.
-	groundY := float64(screenH - 16) // TODO Prototyping only.
+	groundY := float64(screenH - 32) // TODO Prototyping only.
 	if g.p.Y < groundY {
 		g.p.VelY += 0.1
 	} else if g.p.Y > groundY {
@@ -68,7 +122,24 @@ func (g *Game) Update() error {
 
 func (g *Game) Draw(screen *ebiten.Image) {
 	// Draw background.
-	screen.Fill(bgColor)
+	bgOp := &ebiten.DrawImageOptions{}
+	bgOp.GeoM.Translate(0, -20)
+	bgOp.GeoM.Scale(2, 2)
+	screen.DrawImage(g.backgroundImages[0], bgOp)
+	screen.DrawImage(g.backgroundImages[1], bgOp)
+	screen.DrawImage(g.backgroundImages[2], bgOp)
+
+	op := &ebiten.DrawImageOptions{}
+	for y := range g.l.tiles {
+		for x, tileID := range g.l.tiles[y] {
+			if tileID == 0 {
+				continue
+			}
+			op.GeoM.Reset()
+			op.GeoM.Translate(float64(x*16), float64(y*16))
+			screen.DrawImage(g.tileImages[tileID], op)
+		}
+	}
 
 	// Draw player placeholder sprite.
 	const playerSize = 16
