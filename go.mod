@@ -5,6 +5,7 @@ go 1.26.1
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.9.9
 	github.com/lafriks/go-tiled v0.14.0
+	github.com/solarlune/resolv v0.8.1
 )
 
 require (

@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/lafriks/go-tiled"
+	"github.com/solarlune/resolv"
 )
 
 //go:embed asset/tileset asset/map
@@ -13,6 +14,8 @@ var embedLevel embed.FS
 type level struct {
 	tiles [][]uint32
 	m     *tiled.Map
+
+	solids resolv.ShapeCollection
 }
 
 func LoadLevel(levelName string) *level {
@@ -34,6 +37,11 @@ func LoadLevel(levelName string) *level {
 		var y int
 		for _, t := range l.Tiles {
 			level.tiles[y][x] = t.ID
+
+			if t.ID != 0 {
+				s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
+				level.solids = append(level.solids, s)
+			}
 
 			x++
 			if x == m.Width {

@@ -11,6 +11,8 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+	"github.com/solarlune/resolv"
 )
 
 //go:embed asset/image
@@ -44,6 +46,8 @@ func loadImage(fileName string) *ebiten.Image {
 type Game struct {
 	camX, camY float64 // Camera position.
 
+	space *resolv.Space
+
 	p *Player
 
 	l                *level
@@ -56,12 +60,17 @@ type Game struct {
 func NewGame() *Game {
 	ebiten.SetScreenFilterEnabled(false)
 
+	space := resolv.NewSpace(screenW*2, screenH*2, 16, 16)
+
 	g := &Game{
+		space:     space,
 		l:         LoadLevel("01"),
-		p:         NewPlayer(),
+		p:         NewPlayer(space),
 		playerImg: ebiten.NewImage(16, 16),
 	}
-	g.p.Y = screenH - 32 // TODO Add Player spawn entity in Tiled.
+	g.space.Add(g.l.solids...)
+
+	g.p.Object.SetPosition(0, 500) // TODO Add Player spawn entity in Tiled.
 
 	g.playerImg.Fill(playerColor)
 
@@ -97,6 +106,9 @@ func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, scr
 }
 
 func (g *Game) Update() error {
+	const gravity = 0.02
+	g.p.VelY += gravity
+
 	// Handle player input.
 	if ebiten.IsKeyPressed(ebiten.KeyW) || ebiten.IsKeyPressed(ebiten.KeyUp) {
 		g.p.VelY = -0.5
@@ -110,47 +122,48 @@ func (g *Game) Update() error {
 		g.p.VelX += 0.1
 	}
 
-	if g.p.VelX != 0 || g.p.VelY != 0 {
-		// Apply player velocity.
-		g.p.X, g.p.Y = g.p.X+g.p.VelX, g.p.Y+g.p.VelY
+	nearbyShapes := g.p.Object.SelectTouchingCells(4).FilterShapes()
 
-		// Apply deceleration.
-		g.p.VelX *= 0.9
-		g.p.VelY *= 0.9
-		const sigma = 0.01
-		if g.p.VelX > -sigma && g.p.VelX < sigma {
-			g.p.VelX = 0
-		}
-		if g.p.VelY > -sigma && g.p.VelY < sigma {
-			g.p.VelY = 0
-		}
-	}
+	checkVec := resolv.NewVector(0, g.p.VelY)
+	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
+		Vector:      checkVec,
+		TestAgainst: nearbyShapes,
+		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 {
+				g.p.VelY = 0
+				g.p.Object.MoveVec(set.MTV) // TODO example does not use exact MTV
+				return false
+			} else if set.Intersections[0].Normal.Y > 0 && g.p.VelY < 0 {
+				g.p.VelY = 0
+				g.p.Object.MoveVec(set.MTV)
+				return false
+			}
+			return true
+		},
+	})
 
-	// Apply gravity.
-	maxY := float64(1000) // TODO Calculate based on level size?
-	if g.p.Y < maxY {
-		g.p.VelY += 0.1
-	} else if g.p.Y > maxY {
-		// TODO handle out of bounds
-	}
+	g.p.Object.Move(g.p.VelX, g.p.VelY)
 
-	const camTargetRate = 0.9
-	if g.camX != g.p.X {
-		delta := g.p.X - g.camX
+	const camTargetRate = 0.5
+	x := g.p.Object.Position().X
+	if g.camX != x {
+		delta := x - g.camX
 		g.camX += delta * camTargetRate
 	}
-	if g.camY != g.p.Y {
-		delta := g.p.Y - g.camY
+	y := g.p.Object.Position().Y
+	if g.camY != y {
+		delta := y - g.camY
 		g.camY += delta * camTargetRate
 	}
-
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	camOffsetX := -g.camX + screenW/2
+	camOffsetY := -g.camY + screenH/2
 	newOp := func() *ebiten.DrawImageOptions {
 		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(-g.camX+screenW/2, -g.camY+screenH/2)
+		op.GeoM.Translate(camOffsetX, camOffsetY)
 		return op
 	}
 
@@ -175,9 +188,28 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	// Draw player placeholder sprite.
 	playerOp := newOp()
-	playerOp.GeoM.Translate(g.p.X, g.p.Y)
+	playerOp.GeoM.Translate(g.p.Object.Position().X-8, g.p.Object.Position().Y-8)
 	screen.DrawImage(g.playerImg, playerOp)
 
 	// TODO debug flag
-	ebitenutil.DebugPrint(screen, fmt.Sprintf("X  %.1f\nY  %.1f\nVX %.1f\nVY %.1f", g.p.X, g.p.Y, g.p.VelX, g.p.VelY))
+	g.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
+		c := color.White
+		switch o := shape.(type) {
+		case *resolv.Circle:
+			vector.StrokeCircle(screen, float32(camOffsetX+o.Position().X), float32(camOffsetY+o.Position().Y), float32(o.Radius()), 2, c, false)
+		case *resolv.ConvexPolygon:
+			for _, l := range o.Lines() {
+				vector.StrokeLine(screen, float32(camOffsetX+l.Start.X), float32(camOffsetY+l.Start.Y), float32(camOffsetX+l.End.X), float32(camOffsetY+l.End.Y), 2, c, false)
+			}
+		}
+		return true
+	})
+
+	ebitenutil.DebugPrint(screen, fmt.Sprintf("X  %.1f\nY  %.1f\nVX %.1f\nVY %.1f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY))
+}
+
+func rectOverlaps(r1 image.Rectangle, r2 image.Rectangle) bool {
+	return !r1.Empty() && !r2.Empty() &&
+		r2.Min.X <= r1.Max.X && r1.Min.X <= r2.Max.X &&
+		r2.Min.Y <= r1.Max.Y && r1.Min.Y <= r2.Max.Y
 }
