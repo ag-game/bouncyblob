@@ -2,6 +2,7 @@ package game
 
 import (
 	"embed"
+	"fmt"
 	"image"
 	"image/color"
 	_ "image/png"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 )
 
 //go:embed asset/image
@@ -40,21 +42,28 @@ func loadImage(fileName string) *ebiten.Image {
 }
 
 type Game struct {
+	camX, camY float64 // Camera position.
+
 	p *Player
 
 	l                *level
 	tileImages       []*ebiten.Image
 	backgroundImages []*ebiten.Image
+
+	playerImg *ebiten.Image
 }
 
 func NewGame() *Game {
 	ebiten.SetScreenFilterEnabled(false)
 
 	g := &Game{
-		l: LoadLevel("01"),
-		p: NewPlayer(),
+		l:         LoadLevel("01"),
+		p:         NewPlayer(),
+		playerImg: ebiten.NewImage(16, 16),
 	}
 	g.p.Y = screenH - 32 // TODO Add Player spawn entity in Tiled.
+
+	g.playerImg.Fill(playerColor)
 
 	backgrounds := []string{
 		"desert_0",
@@ -93,6 +102,14 @@ func (g *Game) Update() error {
 		g.p.VelY = -0.5
 	}
 
+	// Prototyping.
+	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
+		g.p.VelX -= 0.1
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight) {
+		g.p.VelX += 0.1
+	}
+
 	if g.p.VelX != 0 || g.p.VelY != 0 {
 		// Apply player velocity.
 		g.p.X, g.p.Y = g.p.X+g.p.VelX, g.p.Y+g.p.VelY
@@ -110,40 +127,57 @@ func (g *Game) Update() error {
 	}
 
 	// Apply gravity.
-	groundY := float64(screenH - 32) // TODO Prototyping only.
-	if g.p.Y < groundY {
+	maxY := float64(1000) // TODO Calculate based on level size?
+	if g.p.Y < maxY {
 		g.p.VelY += 0.1
-	} else if g.p.Y > groundY {
-		g.p.Y = groundY
+	} else if g.p.Y > maxY {
+		// TODO handle out of bounds
+	}
+
+	const camTargetRate = 0.9
+	if g.camX != g.p.X {
+		delta := g.p.X - g.camX
+		g.camX += delta * camTargetRate
+	}
+	if g.camY != g.p.Y {
+		delta := g.p.Y - g.camY
+		g.camY += delta * camTargetRate
 	}
 
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	newOp := func() *ebiten.DrawImageOptions {
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(-g.camX+screenW/2, -g.camY+screenH/2)
+		return op
+	}
+
 	// Draw background.
-	bgOp := &ebiten.DrawImageOptions{}
+	bgOp := newOp()
 	bgOp.GeoM.Translate(0, -20)
 	bgOp.GeoM.Scale(2, 2)
 	screen.DrawImage(g.backgroundImages[0], bgOp)
 	screen.DrawImage(g.backgroundImages[1], bgOp)
 	screen.DrawImage(g.backgroundImages[2], bgOp)
 
-	op := &ebiten.DrawImageOptions{}
 	for y := range g.l.tiles {
 		for x, tileID := range g.l.tiles[y] {
 			if tileID == 0 {
 				continue
 			}
-			op.GeoM.Reset()
+			op := newOp()
 			op.GeoM.Translate(float64(x*16), float64(y*16))
 			screen.DrawImage(g.tileImages[tileID], op)
 		}
 	}
 
 	// Draw player placeholder sprite.
-	const playerSize = 16
-	r := image.Rect(0, 0, playerSize, playerSize)
-	r = r.Add(image.Point{int(g.p.X), int(g.p.Y)})
-	screen.SubImage(r).(*ebiten.Image).Fill(playerColor)
+	playerOp := newOp()
+	playerOp.GeoM.Translate(g.p.X, g.p.Y)
+	screen.DrawImage(g.playerImg, playerOp)
+
+	// TODO debug flag
+	ebitenutil.DebugPrint(screen, fmt.Sprintf("X  %.1f\nY  %.1f\nVX %.1f\nVY %.1f", g.p.X, g.p.Y, g.p.VelX, g.p.VelY))
 }
