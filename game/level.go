@@ -38,9 +38,14 @@ func LoadLevel(levelName string) *level {
 		for _, t := range l.Tiles {
 			level.tiles[y][x] = t.ID
 
+			// Add collision rects.
 			if t.ID != 0 {
-				s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
-				level.solids = append(level.solids, s)
+				switch t.ID {
+				case 27, 28, 57, 99:
+				default:
+					s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
+					level.solids = append(level.solids, s)
+				}
 			}
 
 			x++

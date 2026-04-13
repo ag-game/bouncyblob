@@ -71,7 +71,7 @@ func NewGame() *Game {
 	}
 	g.space.Add(g.l.solids...)
 
-	g.p.Object.SetPosition(0, 500) // TODO Add Player spawn entity in Tiled.
+	g.p.Object.SetPosition(16*16, 16*8.5)
 
 	g.playerImg.Fill(playerColor)
 
@@ -116,37 +116,44 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
 		const bounceThreshold = 16
 		const maxBounce = 1
-		startPos := g.p.Object.Position().Add(resolv.NewVector(8, 0))
-		resolv.LineTest(resolv.LineTestSettings{
-			Start:       startPos,
-			End:         startPos.Add(resolv.NewVector(0, 32)),
-			TestAgainst: nearbyShapes,
-			OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
-				if set.MTV.Y >= bounceThreshold {
+		for i := 0; i < 2; i++ {
+			startPos := g.p.Object.Position()
+			if i == 0 {
+				startPos = startPos.Add(resolv.NewVector(-8, 0))
+			} else {
+				startPos = startPos.Add(resolv.NewVector(8, 0))
+			}
+			resolv.LineTest(resolv.LineTestSettings{
+				Start:       startPos,
+				End:         startPos.Add(resolv.NewVector(0, 32)),
+				TestAgainst: nearbyShapes,
+				OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+					if set.MTV.Y >= bounceThreshold {
+						return false
+					}
+					distance := set.MTV.Y
+					if distance < 7 {
+						distance = 0
+					} else {
+						distance -= 7
+					}
+					pct := 1 - (distance / bounceThreshold)
+
+					if g.p.Grounded != 0 {
+						g.p.VelY = -g.p.LastVelY
+						g.p.VelY += -maxBounce * pct
+					} else if g.p.VelY <= gravity {
+						g.p.VelY *= -1
+						g.p.VelY += -maxBounce * pct
+					} else {
+						g.p.VelY = -maxBounce * pct
+					}
+
+					g.p.Object.Move(0, g.p.VelY)
 					return false
-				}
-				distance := set.MTV.Y
-				if distance < 7 {
-					distance = 0
-				} else {
-					distance -= 7
-				}
-				pct := 1 - (distance / bounceThreshold)
-
-				if g.p.Grounded != 0 {
-					g.p.VelY = -g.p.LastVelY
-					g.p.VelY += -maxBounce * pct
-				} else if g.p.VelY <= gravity {
-					g.p.VelY *= -1
-					g.p.VelY += -maxBounce * pct
-				} else {
-					g.p.VelY = -maxBounce * pct
-				}
-
-				g.p.Object.Move(0, g.p.VelY)
-				return false
-			},
-		})
+				},
+			})
+		}
 	}
 	if g.p.VelY < -maxVelY {
 		g.p.VelY = -maxVelY
