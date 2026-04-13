@@ -126,7 +126,7 @@ func (g *Game) Update() error {
 		const bounceThreshold = 16
 		const maxBounce = 1
 		for i := 0; i < 2; i++ {
-			startPos := g.p.Object.Position()
+			startPos := g.p.Object.Position().Add(resolv.NewVector(0, 16))
 			if i == 0 {
 				startPos = startPos.Add(resolv.NewVector(-8, 0))
 			} else {
@@ -147,6 +147,9 @@ func (g *Game) Update() error {
 						distance -= 7
 					}
 					pct := 1 - (distance / bounceThreshold)
+					if pct > 0.5 {
+						pct = 1 // Allow inexact hits to still achieve full bounce.
+					}
 
 					if g.p.Grounded != 0 {
 						g.p.VelY = -g.p.LastVelY
@@ -186,6 +189,14 @@ func (g *Game) Update() error {
 		g.p.VelY = maxVelY
 	}
 
+	if g.p.VelX != 0 {
+		if g.p.Grounded != 0 {
+			g.p.VelX *= 0.9
+		} else {
+			g.p.VelX *= 0.98
+		}
+	}
+
 	// Prototyping.
 	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
 		g.p.VelX -= 0.1
@@ -205,7 +216,7 @@ func (g *Game) Update() error {
 					g.p.Grounded = 15 // 1/4 second.
 				}
 				g.p.VelY = 0
-				g.p.Object.MoveVec(set.MTV) // TODO example does not use exact MTV
+				g.p.Object.MoveVec(set.MTV)
 				return false
 			}
 			return true
