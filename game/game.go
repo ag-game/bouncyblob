@@ -22,11 +22,14 @@ var imageFS embed.FS
 const (
 	screenW = 512
 	screenH = 288
+
+	lavaY = 18 * 16
 )
 
 var (
 	bgColor     = color.RGBA{0, 0, 0, 255}
 	playerColor = color.RGBA{0, 0, 255, 255}
+	lavaColor   = color.RGBA{255, 0, 0, 255}
 )
 
 func loadImage(fileName string) *ebiten.Image {
@@ -56,6 +59,8 @@ type Game struct {
 	backgroundImages []*ebiten.Image
 
 	playerImg *ebiten.Image
+
+	gameOver bool
 }
 
 func NewGame() *Game {
@@ -71,7 +76,7 @@ func NewGame() *Game {
 	}
 	g.space.Add(g.l.solids...)
 
-	g.p.Object.SetPosition(16*16, 16*8.5)
+	g.p.Object.SetPosition(32*16, 16*8.5)
 
 	g.playerImg.Fill(playerColor)
 
@@ -107,10 +112,14 @@ func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, scr
 }
 
 func (g *Game) Update() error {
-	const gravity = 0.02
+	if g.gameOver {
+		return nil
+	}
+
+	const gravity = 0.05
 	nearbyShapes := g.p.Object.SelectTouchingCells(1).FilterShapes()
 
-	const maxVelY = 100
+	const maxVelY = 5
 
 	// Handle player input.
 	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
@@ -155,6 +164,12 @@ func (g *Game) Update() error {
 			})
 		}
 	}
+
+	// TODO Prototyping.
+	if ebiten.IsKeyPressed(ebiten.KeySpace) && ebiten.IsKeyPressed(ebiten.KeyShift) {
+		g.p.VelY -= 0.25
+	}
+
 	if g.p.VelY < -maxVelY {
 		g.p.VelY = -maxVelY
 	}
@@ -167,6 +182,9 @@ func (g *Game) Update() error {
 	}
 
 	g.p.VelY += gravity
+	if g.p.VelY > maxVelY {
+		g.p.VelY = maxVelY
+	}
 
 	// Prototyping.
 	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
@@ -196,7 +214,11 @@ func (g *Game) Update() error {
 
 	g.p.Object.Move(g.p.VelX, g.p.VelY)
 
-	const camTargetRate = 0.5
+	if g.p.Object.Position().Y >= lavaY {
+		g.gameOver = true
+	}
+
+	const camTargetRate = 0.4
 	x := g.p.Object.Position().X
 	if g.camX != x {
 		delta := x - g.camX
@@ -211,6 +233,11 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	if g.gameOver {
+		screen.Fill(lavaColor)
+		return
+	}
+
 	camOffsetX := -g.camX + screenW/2
 	camOffsetY := -g.camY + screenH/2
 	newOp := func() *ebiten.DrawImageOptions {
@@ -220,8 +247,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	// Draw background.
-	bgOp := newOp()
-	bgOp.GeoM.Translate(0, -20)
+	bgOp := &ebiten.DrawImageOptions{}
 	bgOp.GeoM.Scale(2, 2)
 	screen.DrawImage(g.backgroundImages[0], bgOp)
 	screen.DrawImage(g.backgroundImages[1], bgOp)
@@ -242,6 +268,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	playerOp := newOp()
 	playerOp.GeoM.Translate(g.p.Object.Position().X-8, g.p.Object.Position().Y-8)
 	screen.DrawImage(g.playerImg, playerOp)
+
+	// Draw lava.
+	startY := int(lavaY - g.camY + screenH/2)
+	if startY < screenH {
+		lavaRect := image.Rect(0, startY, screenW, screenH)
+		screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
+	}
 
 	// TODO debug flag
 	g.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {

@@ -41,7 +41,7 @@ func LoadLevel(levelName string) *level {
 			// Add collision rects.
 			if t.ID != 0 {
 				switch t.ID {
-				case 27, 28, 57, 99:
+				case 13, 27, 28, 57, 99:
 				default:
 					s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
 					level.solids = append(level.solids, s)
