@@ -182,10 +182,6 @@ func (g *Game) Update() error {
 				g.p.VelY = 0
 				g.p.Object.MoveVec(set.MTV) // TODO example does not use exact MTV
 				return false
-			} else if set.Intersections[0].Normal.Y > 0 && g.p.VelY < 0 { // Hit ceiling.
-				g.p.VelY = 0
-				g.p.Object.MoveVec(set.MTV)
-				return false
 			}
 			return true
 		},
