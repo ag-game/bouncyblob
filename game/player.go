@@ -7,14 +7,11 @@ type Player struct {
 	LastVelY   float64
 	Grounded   int
 	Object     *resolv.ConvexPolygon
-	space      *resolv.Space
 }
 
-func NewPlayer(space *resolv.Space) *Player {
+func NewPlayer() *Player {
 	p := &Player{
 		Object: resolv.NewRectangle(0, 0, 16, 16),
-		space:  space,
 	}
-	space.Add(p.Object) // TODO need tags?
 	return p
 }

@@ -23,6 +23,9 @@ const (
 	screenW = 512
 	screenH = 288
 
+	cellWidth  = screenW * 2
+	cellHeight = screenH * 2
+
 	lavaY = 18 * 16
 )
 
@@ -50,8 +53,6 @@ func loadImage(fileName string) *ebiten.Image {
 type Game struct {
 	camX, camY float64 // Camera position.
 
-	space *resolv.Space
-
 	p *Player
 
 	l                *level
@@ -60,21 +61,28 @@ type Game struct {
 
 	playerImg *ebiten.Image
 
+	cells map[int]*cell
+
 	gameOver bool
 }
 
 func NewGame() *Game {
 	ebiten.SetScreenFilterEnabled(false)
 
-	space := resolv.NewSpace(screenW*2, screenH*2, 16, 16)
-
 	g := &Game{
-		space:     space,
 		l:         LoadLevel("01"),
-		p:         NewPlayer(space),
+		p:         NewPlayer(),
 		playerImg: ebiten.NewImage(16, 16),
+		cells:     make(map[int]*cell),
 	}
-	g.space.Add(g.l.solids...)
+
+	c := newCell()
+	c.tiles = g.l.tiles
+	c.solids = g.l.solids
+	c.space.Add(c.solids...)
+	c.space.Add(g.p.Object)
+
+	g.cells[0] = c
 
 	g.p.Object.SetPosition(32*16, 16*8.5)
 
@@ -240,6 +248,9 @@ func (g *Game) Update() error {
 		delta := y - g.camY
 		g.camY += delta * camTargetRate
 	}
+
+	// TODO based on cam pos, update target cell and neighbor cells (in 8 cardinal directions)
+	// when updating, and no cell is found, generate and fill
 	return nil
 }
 
@@ -264,14 +275,17 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.DrawImage(g.backgroundImages[1], bgOp)
 	screen.DrawImage(g.backgroundImages[2], bgOp)
 
-	for y := range g.l.tiles {
-		for x, tileID := range g.l.tiles[y] {
-			if tileID == 0 {
-				continue
+	for _, cell := range g.cells {
+		// TODO cull hidden cells
+		for y := range cell.tiles {
+			for x, tileID := range cell.tiles[y] {
+				if tileID == 0 {
+					continue
+				}
+				op := newOp()
+				op.GeoM.Translate(float64(x*16), float64(y*16))
+				screen.DrawImage(g.tileImages[tileID], op)
 			}
-			op := newOp()
-			op.GeoM.Translate(float64(x*16), float64(y*16))
-			screen.DrawImage(g.tileImages[tileID], op)
 		}
 	}
 
@@ -288,18 +302,20 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	// TODO debug flag
-	g.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
-		c := color.White
-		switch o := shape.(type) {
-		case *resolv.Circle:
-			vector.StrokeCircle(screen, float32(camOffsetX+o.Position().X), float32(camOffsetY+o.Position().Y), float32(o.Radius()), 2, c, false)
-		case *resolv.ConvexPolygon:
-			for _, l := range o.Lines() {
-				vector.StrokeLine(screen, float32(camOffsetX+l.Start.X), float32(camOffsetY+l.Start.Y), float32(camOffsetX+l.End.X), float32(camOffsetY+l.End.Y), 2, c, false)
+	for _, cell := range g.cells {
+		cell.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
+			c := color.White
+			switch o := shape.(type) {
+			case *resolv.Circle:
+				vector.StrokeCircle(screen, float32(camOffsetX+o.Position().X), float32(camOffsetY+o.Position().Y), float32(o.Radius()), 2, c, false)
+			case *resolv.ConvexPolygon:
+				for _, l := range o.Lines() {
+					vector.StrokeLine(screen, float32(camOffsetX+l.Start.X), float32(camOffsetY+l.Start.Y), float32(camOffsetX+l.End.X), float32(camOffsetY+l.End.Y), 2, c, false)
+				}
 			}
-		}
-		return true
-	})
+			return true
+		})
+	}
 
 	ebitenutil.DebugPrint(screen, fmt.Sprintf("X  %.1f\nY  %.1f\nVX %.1f\nVY %.1f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY))
 }
