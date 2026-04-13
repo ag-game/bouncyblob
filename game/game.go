@@ -11,6 +11,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/solarlune/resolv"
 )
@@ -107,12 +108,58 @@ func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, scr
 
 func (g *Game) Update() error {
 	const gravity = 0.02
-	g.p.VelY += gravity
+	nearbyShapes := g.p.Object.SelectTouchingCells(1).FilterShapes()
+
+	const maxVelY = 100
 
 	// Handle player input.
-	if ebiten.IsKeyPressed(ebiten.KeyW) || ebiten.IsKeyPressed(ebiten.KeyUp) {
-		g.p.VelY = -0.5
+	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+		const bounceThreshold = 16
+		const maxBounce = 1
+		startPos := g.p.Object.Position().Add(resolv.NewVector(8, 0))
+		resolv.LineTest(resolv.LineTestSettings{
+			Start:       startPos,
+			End:         startPos.Add(resolv.NewVector(0, 32)),
+			TestAgainst: nearbyShapes,
+			OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+				if set.MTV.Y >= bounceThreshold {
+					return false
+				}
+				distance := set.MTV.Y
+				if distance < 7 {
+					distance = 0
+				} else {
+					distance -= 7
+				}
+				pct := 1 - (distance / bounceThreshold)
+
+				if g.p.Grounded != 0 {
+					g.p.VelY = -g.p.LastVelY
+					g.p.VelY += -maxBounce * pct
+				} else if g.p.VelY <= gravity {
+					g.p.VelY *= -1
+					g.p.VelY += -maxBounce * pct
+				} else {
+					g.p.VelY = -maxBounce * pct
+				}
+
+				g.p.Object.Move(0, g.p.VelY)
+				return false
+			},
+		})
 	}
+	if g.p.VelY < -maxVelY {
+		g.p.VelY = -maxVelY
+	}
+
+	if g.p.Grounded != 0 {
+		g.p.Grounded--
+		if g.p.Grounded == 0 {
+			g.p.LastVelY = 0
+		}
+	}
+
+	g.p.VelY += gravity
 
 	// Prototyping.
 	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
@@ -122,18 +169,20 @@ func (g *Game) Update() error {
 		g.p.VelX += 0.1
 	}
 
-	nearbyShapes := g.p.Object.SelectTouchingCells(4).FilterShapes()
-
 	checkVec := resolv.NewVector(0, g.p.VelY)
 	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
 		Vector:      checkVec,
 		TestAgainst: nearbyShapes,
 		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
-			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 {
+			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 { // Hit ground.
+				if g.p.Grounded == 0 {
+					g.p.LastVelY = g.p.VelY
+					g.p.Grounded = 15 // 1/4 second.
+				}
 				g.p.VelY = 0
 				g.p.Object.MoveVec(set.MTV) // TODO example does not use exact MTV
 				return false
-			} else if set.Intersections[0].Normal.Y > 0 && g.p.VelY < 0 {
+			} else if set.Intersections[0].Normal.Y > 0 && g.p.VelY < 0 { // Hit ceiling.
 				g.p.VelY = 0
 				g.p.Object.MoveVec(set.MTV)
 				return false
