@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -72,6 +73,10 @@ type Game struct {
 	lastCell    *cell
 	currentCell *cell
 
+	seed int64
+
+	initialized bool
+
 	debug int
 
 	gameOver bool
@@ -86,8 +91,16 @@ func NewGame() *Game {
 		playerImg: ebiten.NewImage(16, 16),
 		cells:     make(map[string]*cell),
 	}
+	return g
+}
 
-	c := newCell(0, 0)
+func (g *Game) initialize() {
+	if g.seed == 0 {
+		g.seed = time.Now().Unix()
+	}
+	log.Printf("Seed %d", g.seed)
+
+	c := newCell(g.seed, 0, 0)
 	c.tiles = g.l.tiles
 	c.solids = g.l.solids
 	c.space.Add(c.solids...)
@@ -125,7 +138,12 @@ func NewGame() *Game {
 		r := image.Rect(x*16, y*16, (x+1)*16, (y+1)*16)
 		g.tileImages[i] = tileImage.SubImage(r).(*ebiten.Image)
 	}
-	return g
+
+	g.initialized = true
+}
+
+func (g *Game) SetSeed(seed int64) {
+	g.seed = seed
 }
 
 func (g *Game) SetDebug(debug int) {
@@ -133,6 +151,9 @@ func (g *Game) SetDebug(debug int) {
 }
 
 func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, screenHeight int) {
+	if !g.initialized {
+		g.initialize()
+	}
 	return screenW, screenH
 }
 
@@ -276,22 +297,24 @@ func (g *Game) Update() error {
 	// Update center cell coordinates. Nine cells are visible at once:
 	// one center cell and eight neighbors.
 	var snapToPosition bool
-	if g.p.Object.Position().X < 0 {
+	pos := g.p.Object.Position()
+	pX, pY := pos.X, pos.Y
+	if pX < 0 {
 		g.cellX--
-		g.p.Object.SetX(cellWidth + g.p.Object.Position().X)
+		g.p.Object.SetX(cellWidth + pX)
 		snapToPosition = true
-	} else if g.p.Object.Position().X >= cellWidth {
+	} else if pX >= cellWidth {
 		g.cellX++
-		g.p.Object.SetX(g.p.Object.Position().X - cellWidth)
+		g.p.Object.SetX(pX - cellWidth)
 		snapToPosition = true
 	}
-	if g.p.Object.Position().Y < 0 {
+	if pY < 0 {
 		g.cellY--
-		g.p.Object.SetY(cellHeight + g.p.Object.Position().Y)
+		g.p.Object.SetY(cellHeight + pY)
 		snapToPosition = true
-	} else if g.p.Object.Position().Y >= cellHeight {
+	} else if pY >= cellHeight {
 		g.cellY++
-		g.p.Object.SetY(g.p.Object.Position().Y - cellHeight)
+		g.p.Object.SetY(pY - cellHeight)
 		snapToPosition = true
 	}
 	if snapToPosition {
@@ -308,7 +331,7 @@ func (g *Game) Update() error {
 			cellPos := fmt.Sprintf("%d,%d", cellX, cellY)
 			if g.cells[cellPos] == nil {
 				log.Printf("Generating cell %s...", cellPos)
-				c := newCell(cellX, cellY)
+				c := newCell(g.seed, cellX, cellY)
 				if cellY < 0 {
 					c.generate()
 				}

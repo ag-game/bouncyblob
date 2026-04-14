@@ -9,11 +9,16 @@ import (
 )
 
 func main() {
-	var debug int
+	var (
+		seed  int64
+		debug int
+	)
+	flag.Int64Var(&seed, "seed", 0, "seed")
 	flag.IntVar(&debug, "debug", 0, "debug level")
 	flag.Parse()
 
 	g := game.NewGame()
+	g.SetSeed(seed)
 	g.SetDebug(debug)
 
 	err := ebiten.RunGame(g)

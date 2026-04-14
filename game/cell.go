@@ -1,8 +1,6 @@
 package game
 
 import (
-	"math/rand"
-
 	"github.com/aquilax/go-perlin"
 	"github.com/solarlune/resolv"
 )
@@ -16,13 +14,13 @@ type cell struct {
 
 	space *resolv.Space
 
-	rand rand.Source
+	seed int64
 }
 
-func newCell(cellX int, cellY int) *cell {
+func newCell(seed int64, cellX int, cellY int) *cell {
 	c := &cell{
 		space: resolv.NewSpace(cellWidth, cellHeight, 16, 16),
-		rand:  rand.NewSource(1), // TODO seed
+		seed:  seed + int64(cellY)*1000000 + int64(cellX),
 	}
 	c.tiles = make([][]uint32, 36)
 	for y := range 36 {
@@ -37,12 +35,12 @@ func (c *cell) generate() {
 		beta       = 2
 		iterations = 32
 	)
-	seed := int64(1)
-	p := perlin.NewPerlin(alpha, beta, iterations, seed)
+	p := perlin.NewPerlin(alpha, beta, iterations, c.seed)
 	var max, min float64
 	for y := range c.tiles {
 		for x := range c.tiles[y] {
-			pX, pY := float64(x)/(cellWidth/16), float64(y)/(cellHeight/16)
+			pX, pY := float64(x), float64(y)
+			pX, pY = pX/100, pY/100
 			noise := p.Noise2D(pX, pY)
 			if noise > max {
 				max = noise
@@ -52,10 +50,16 @@ func (c *cell) generate() {
 			}
 			if noise < -0.3 {
 				c.tiles[y][x] = 42
-			} else if noise > 0.2 {
+			} else if noise > 0.25 {
 				c.tiles[y][x] = 12
 			}
 		}
+	}
+
+	// Remove edge tiles to allow player to transition between cells smoothly.
+	for x := range 64 {
+		c.tiles[0][x] = 0
+		c.tiles[35][x] = 0
 	}
 
 	for y := range c.tiles {
