@@ -60,10 +60,9 @@ func (c *cell) generate() {
 
 	for y := range c.tiles {
 		for x, tileID := range c.tiles[y] {
-			c.tiles[y][x] = tileID
-
 			// Add collision rects.
-			if tileID != 0 {
+			haveTileAbove := y > 0 && c.tiles[y-1][x] != 0
+			if tileID != 0 && !haveTileAbove {
 				switch tileID {
 				case 13, 27, 28, 57, 99:
 				default:
