@@ -27,6 +27,8 @@ const (
 	cellHeight = screenH * 2
 
 	lavaY = 20 * 16
+
+	maxDebug = 2
 )
 
 var (
@@ -69,6 +71,8 @@ type Game struct {
 
 	lastCell    *cell
 	currentCell *cell
+
+	debug int
 
 	gameOver bool
 }
@@ -122,6 +126,10 @@ func NewGame() *Game {
 		g.tileImages[i] = tileImage.SubImage(r).(*ebiten.Image)
 	}
 	return g
+}
+
+func (g *Game) SetDebug(debug int) {
+	g.debug = debug
 }
 
 func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, screenHeight int) {
@@ -188,6 +196,13 @@ func (g *Game) Update() error {
 	// TODO Prototyping.
 	if ebiten.IsKeyPressed(ebiten.KeySpace) && ebiten.IsKeyPressed(ebiten.KeyShift) {
 		g.p.VelY -= 0.25
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyD) && ebiten.IsKeyPressed(ebiten.KeyControl) && ebiten.IsKeyPressed(ebiten.KeyShift) {
+		g.debug++
+		if g.debug > maxDebug {
+			g.debug = 0
+		}
 	}
 
 	if g.p.VelY < -maxVelY {
@@ -373,7 +388,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	// TODO debug flag
+	if g.debug == 0 {
+		return
+	} else if g.debug == 1 {
+		ebitenutil.DebugPrint(screen, fmt.Sprintf("FPS %.0f\nTPS %.0f", ebiten.ActualFPS(), ebiten.ActualTPS()))
+		return
+	}
 	const thickness = 2
 	for _, cell := range g.visible {
 		if cell == nil {

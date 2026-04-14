@@ -3,6 +3,7 @@ module codeberg.org/tslocum/game2026
 go 1.26.1
 
 require (
+	github.com/aquilax/go-perlin v1.1.0
 	github.com/hajimehoshi/ebiten/v2 v2.9.9
 	github.com/lafriks/go-tiled v0.14.0
 	github.com/solarlune/resolv v0.8.1
