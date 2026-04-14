@@ -26,7 +26,7 @@ const (
 	cellWidth  = screenW * 2
 	cellHeight = screenH * 2
 
-	lavaY = 18 * 16
+	lavaY = 20 * 16
 )
 
 var (
@@ -61,7 +61,14 @@ type Game struct {
 
 	playerImg *ebiten.Image
 
-	cells map[int]*cell
+	cells map[string]*cell
+
+	cellX, cellY int
+
+	visible [9]*cell
+
+	lastCell    *cell
+	currentCell *cell
 
 	gameOver bool
 }
@@ -73,18 +80,20 @@ func NewGame() *Game {
 		l:         LoadLevel("01"),
 		p:         NewPlayer(),
 		playerImg: ebiten.NewImage(16, 16),
-		cells:     make(map[int]*cell),
+		cells:     make(map[string]*cell),
 	}
 
-	c := newCell()
+	c := newCell(0, 0)
 	c.tiles = g.l.tiles
 	c.solids = g.l.solids
 	c.space.Add(c.solids...)
 	c.space.Add(g.p.Object)
 
-	g.cells[0] = c
+	g.cells["0,0"] = c
 
-	g.p.Object.SetPosition(32*16, 16*8.5)
+	startX, startY := float64(32*16), float64(16*9.55)
+	g.p.Object.SetPosition(startX, startY)
+	g.camX, g.camY = startX, startY
 
 	g.playerImg.Fill(playerColor)
 
@@ -125,7 +134,7 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
-	nearbyShapes := g.p.Object.SelectTouchingCells(1).FilterShapes()
+	nearbyShapes := g.p.Object.SelectTouchingCells(4).FilterShapes()
 
 	const maxVelY = 5
 
@@ -146,7 +155,7 @@ func (g *Game) Update() error {
 				TestAgainst: nearbyShapes,
 				OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
 					if set.MTV.Y >= bounceThreshold {
-						return false
+						return true
 					}
 					distance := set.MTV.Y
 					if distance < 7 {
@@ -233,11 +242,11 @@ func (g *Game) Update() error {
 
 	g.p.Object.Move(g.p.VelX, g.p.VelY)
 
-	if g.p.Object.Position().Y >= lavaY {
+	if g.cellY >= 0 && g.p.Object.Position().Y >= lavaY {
 		g.gameOver = true
 	}
 
-	const camTargetRate = 0.4
+	const camTargetRate = 1 // Easing disabled due to stuttering when crossing cell boundaries.
 	x := g.p.Object.Position().X
 	if g.camX != x {
 		delta := x - g.camX
@@ -249,8 +258,61 @@ func (g *Game) Update() error {
 		g.camY += delta * camTargetRate
 	}
 
-	// TODO based on cam pos, update target cell and neighbor cells (in 8 cardinal directions)
-	// when updating, and no cell is found, generate and fill
+	// Update center cell coordinates. Nine cells are visible at once:
+	// one center cell and eight neighbors.
+	var snapToPosition bool
+	if g.p.Object.Position().X < 0 {
+		g.cellX--
+		g.p.Object.SetX(cellWidth + g.p.Object.Position().X)
+		snapToPosition = true
+	} else if g.p.Object.Position().X >= cellWidth {
+		g.cellX++
+		g.p.Object.SetX(g.p.Object.Position().X - cellWidth)
+		snapToPosition = true
+	}
+	if g.p.Object.Position().Y < 0 {
+		g.cellY--
+		g.p.Object.SetY(cellHeight + g.p.Object.Position().Y)
+		snapToPosition = true
+	} else if g.p.Object.Position().Y >= cellHeight {
+		g.cellY++
+		g.p.Object.SetY(g.p.Object.Position().Y - cellHeight)
+		snapToPosition = true
+	}
+	if snapToPosition {
+		pos := g.p.Object.Position()
+		g.camX, g.camY = pos.X, pos.Y
+	}
+
+	// Update list of visible cells.
+	var visible [9]*cell
+	var i int
+	for y := -1; y <= 1; y++ {
+		for x := -1; x <= 1; x++ {
+			cellX, cellY := g.cellX+x, g.cellY+y
+			cellPos := fmt.Sprintf("%d,%d", cellX, cellY)
+			if g.cells[cellPos] == nil {
+				log.Printf("Generating cell %s...", cellPos)
+				c := newCell(cellX, cellY)
+				if cellY < 0 {
+					c.generate()
+				}
+				g.cells[cellPos] = c
+			}
+			if y == 0 && x == 0 && g.cells[cellPos] != g.lastCell {
+				log.Println("ENTER CELL", cellPos)
+				if g.lastCell != nil {
+					g.lastCell.space.Remove(g.p.Object)
+				}
+				g.lastCell = g.cells[cellPos]
+				g.cells[cellPos].space.Add(g.p.Object)
+			}
+			visible[i] = g.cells[cellPos]
+			visible[i].offsetX, visible[i].offsetY = float64(x)*cellWidth, float64(y)*cellHeight
+			i++
+		}
+	}
+	g.visible = visible
 	return nil
 }
 
@@ -275,15 +337,23 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.DrawImage(g.backgroundImages[1], bgOp)
 	screen.DrawImage(g.backgroundImages[2], bgOp)
 
-	for _, cell := range g.cells {
-		// TODO cull hidden cells
+	const margin = 16
+	for _, cell := range g.visible {
+		if cell == nil {
+			continue
+		}
 		for y := range cell.tiles {
 			for x, tileID := range cell.tiles[y] {
 				if tileID == 0 {
 					continue
 				}
 				op := newOp()
+				op.GeoM.Translate(cell.offsetX, cell.offsetY)
 				op.GeoM.Translate(float64(x*16), float64(y*16))
+				tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
+				if tx < -margin || tx > screenW+margin || ty < -margin || ty > screenH+margin {
+					continue
+				}
 				screen.DrawImage(g.tileImages[tileID], op)
 			}
 		}
@@ -295,29 +365,38 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.DrawImage(g.playerImg, playerOp)
 
 	// Draw lava.
-	startY := int(lavaY - g.camY + screenH/2)
-	if startY < screenH {
-		lavaRect := image.Rect(0, startY, screenW, screenH)
-		screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
+	if g.cellY >= 0 {
+		startY := int(lavaY - g.camY + screenH/2)
+		if startY < screenH {
+			lavaRect := image.Rect(0, startY, screenW, screenH)
+			screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
+		}
 	}
 
 	// TODO debug flag
-	for _, cell := range g.cells {
+	const thickness = 2
+	for _, cell := range g.visible {
+		if cell == nil {
+			continue
+		}
+		c := color.RGBA{60, 60, 60, 255}
+		if cell == g.lastCell {
+			c = color.RGBA{255, 255, 255, 255}
+		}
 		cell.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
-			c := color.White
 			switch o := shape.(type) {
 			case *resolv.Circle:
-				vector.StrokeCircle(screen, float32(camOffsetX+o.Position().X), float32(camOffsetY+o.Position().Y), float32(o.Radius()), 2, c, false)
+				vector.StrokeCircle(screen, float32(camOffsetX+cell.offsetX+o.Position().X), float32(camOffsetY+cell.offsetY+o.Position().Y), float32(o.Radius()), thickness, c, false)
 			case *resolv.ConvexPolygon:
 				for _, l := range o.Lines() {
-					vector.StrokeLine(screen, float32(camOffsetX+l.Start.X), float32(camOffsetY+l.Start.Y), float32(camOffsetX+l.End.X), float32(camOffsetY+l.End.Y), 2, c, false)
+					vector.StrokeLine(screen, float32(camOffsetX+cell.offsetX+l.Start.X), float32(camOffsetY+cell.offsetY+l.Start.Y), float32(camOffsetX+cell.offsetX+l.End.X), float32(camOffsetY+cell.offsetY+l.End.Y), thickness, c, false)
 				}
 			}
 			return true
 		})
 	}
 
-	ebitenutil.DebugPrint(screen, fmt.Sprintf("X  %.1f\nY  %.1f\nVX %.1f\nVY %.1f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY))
+	ebitenutil.DebugPrint(screen, fmt.Sprintf("POS %.1f,%.1f\nVEL %.1f,%.1f\nCEL %d,%d\nFPS %.0f\nTPS %.0f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY, g.cellX, g.cellY, ebiten.ActualFPS(), ebiten.ActualTPS()))
 }
 
 func rectOverlaps(r1 image.Rectangle, r2 image.Rectangle) bool {
