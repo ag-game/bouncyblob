@@ -15,21 +15,34 @@ const (
 )
 
 type creep struct {
-	t    creepType
-	obj  *resolv.ConvexPolygon
-	velY float64
-	dead bool
+	t             creepType
+	tileID        int
+	obj           *resolv.ConvexPolygon
+	velY          float64
+	flyDirection  bool
+	startPosition float64
+	maxDistance   float64
+	dead          bool
 }
 
-func newCreep(t creepType) *creep {
+func newCreep(t creepType, cell *levelCell) *creep {
+	tileID := 28
+	if t == creepDynamicAir {
+		tileID = 13
+	}
+
 	obj := resolv.NewRectangle(0, 0, 16, 16)
 	tags := obj.Tags()
 	tags.Set(tagCreep)
 	c := &creep{
-		t:   t,
-		obj: obj,
+		t:      t,
+		tileID: tileID,
+		obj:    obj,
 	}
 	c.obj.SetData(c)
+
+	cell.space.Add(c.obj)
+	cell.creeps = append(cell.creeps, c)
 	return c
 }
 

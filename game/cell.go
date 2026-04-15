@@ -22,7 +22,7 @@ type levelCell struct {
 
 func newCell(seed int64, cellX int, cellY int) *levelCell {
 	c := &levelCell{
-		space: resolv.NewSpace(cellWidth, cellHeight, 16, 16),
+		space: resolv.NewSpace(cellW, cellH, 16, 16),
 		seed:  seed + int64(cellY)*1000000 + int64(cellX),
 	}
 	c.tiles = make([][]uint32, 36)
@@ -42,9 +42,10 @@ func (c *levelCell) generate() {
 	var max, min float64
 	for y := range c.tiles {
 		for x := range c.tiles[y] {
-			pX, pY := float64(x), float64(y)
-			pX, pY = pX/100, pY/100
-			noise := p.Noise2D(pX, pY)
+			/*pX, pY := float64(x), float64(y)
+			pX, pY = pX/100, pY/100*/
+			pX, pY := c.offsetX/16+float64(x), c.offsetY/16+float64(y)
+			noise := p.Noise2D(pX/200, pY/200)
 			if noise > max {
 				max = noise
 			}
@@ -81,11 +82,34 @@ func (c *levelCell) generate() {
 					if y == 0 {
 						continue
 					}
-					creep := newCreep(creepStatic)
-					creep.obj.SetPosition(float64(x*16)+8, float64((y-1)*16)+8)
-					c.space.Add(creep.obj)
+					// Add static (ground) creep.
+					if x%3 == 0 || x%5 == 0 || x%7 == 0 {
+						creep := newCreep(creepStatic, c)
+						creep.obj.SetPosition(float64(x*16)+8, float64((y-1)*16)+8)
+					}
 
-					c.creeps = append(c.creeps, creep)
+					// Add air creep.
+					if y > 10 {
+						haveTile := c.tiles[y-10][x] != 0
+						if !haveTile {
+							creep := newCreep(creepDynamicAir, c)
+							if y%2 == 0 {
+								creep.flyDirection = true
+							}
+							if y%5 == 0 {
+								creep.flyDirection = !creep.flyDirection
+							}
+							if x%2 == 0 {
+								creep.flyDirection = !creep.flyDirection
+							}
+							creep.obj.SetPosition(float64(x*16)+8, float64((y-10)*16)+8)
+							creep.startPosition = float64(x*16 + 8)
+							creep.maxDistance = float64(y * 16)
+							if creep.maxDistance < 5 {
+								creep.maxDistance = 5
+							}
+						}
+					}
 				}
 			}
 		}

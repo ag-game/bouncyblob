@@ -7,6 +7,7 @@ import (
 	"image/color"
 	_ "image/png"
 	"log"
+	"math"
 	"path/filepath"
 	"time"
 
@@ -24,8 +25,8 @@ const (
 	screenW = 512
 	screenH = 288
 
-	cellWidth  = screenW * 2
-	cellHeight = screenH * 2
+	cellW = screenW * 2
+	cellH = screenH * 2
 
 	lavaY = 20 * 16
 
@@ -118,6 +119,9 @@ func (g *Game) initialize() {
 	c.space.Add(c.solids...)
 	c.space.Add(g.p.Object)
 
+	creep := newCreep(creepStatic, c)
+	creep.obj.SetPosition(38*16+8, 3*16+8)
+
 	g.cells["0,0"] = c
 
 	startX, startY := float64(32*16), float64(16*9.55)
@@ -179,7 +183,7 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
-	const maxVelY = 5
+	const maxVelY = 15
 
 	near := g.p.Object.SelectTouchingCells(4).FilterShapes()
 	nearGround := near.ByTags(tagGround)
@@ -335,20 +339,20 @@ func (g *Game) Update() error {
 	pX, pY := pos.X, pos.Y
 	if pX < 0 {
 		g.cellX--
-		g.p.Object.SetX(cellWidth + pX)
+		g.p.Object.SetX(cellW + pX)
 		snapToPosition = true
-	} else if pX >= cellWidth {
+	} else if pX >= cellW {
 		g.cellX++
-		g.p.Object.SetX(pX - cellWidth)
+		g.p.Object.SetX(pX - cellW)
 		snapToPosition = true
 	}
 	if pY < 0 {
 		g.cellY--
-		g.p.Object.SetY(cellHeight + pY)
+		g.p.Object.SetY(cellH + pY)
 		snapToPosition = true
-	} else if pY >= cellHeight {
+	} else if pY >= cellH {
 		g.cellY++
-		g.p.Object.SetY(pY - cellHeight)
+		g.p.Object.SetY(pY - cellH)
 		snapToPosition = true
 	}
 	if snapToPosition {
@@ -380,7 +384,7 @@ func (g *Game) Update() error {
 				g.cells[cellPos].space.Add(g.p.Object)
 			}
 			visible[i] = g.cells[cellPos]
-			visible[i].offsetX, visible[i].offsetY = float64(x)*cellWidth, float64(y)*cellHeight
+			visible[i].offsetX, visible[i].offsetY = float64(x)*cellW, float64(y)*cellH
 			i++
 		}
 	}
@@ -400,13 +404,30 @@ func (g *Game) Update() error {
 				pos := creep.obj.Position()
 				y := pos.Y + creep.velY
 				creep.obj.SetY(y)
-				if remove == -1 && y > screenH {
+				if remove == -1 && y > cellH*3+16 { // Dead creep has moved completely out of the potential cell viewport.
 					remove = i
 				}
+				continue
+			}
+			if creep.t == creepDynamicAir {
+				pos := creep.obj.Position()
+				if creep.flyDirection {
+					pos.X += 0.5
+					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X > cellW-16 {
+						creep.flyDirection = !creep.flyDirection
+					}
+				} else {
+					pos.X -= 0.5
+					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X < 16 {
+						creep.flyDirection = !creep.flyDirection
+					}
+				}
+				creep.obj.SetPosition(pos.X, pos.Y)
 			}
 		}
 		// Remove offscreen dead creeps.
 		if remove != -1 {
+			cell.space.Remove(cell.creeps[remove].obj)
 			cell.creeps = append(cell.creeps[:remove], cell.creeps[remove+1:]...)
 		}
 	}
@@ -475,8 +496,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			if tx < -margin || tx > screenW+margin || ty < -margin || ty > screenH+margin {
 				continue
 			}
-			tileID := 28 // TODO
-			screen.DrawImage(g.tileImages[tileID], op)
+			screen.DrawImage(g.tileImages[creep.tileID], op)
 		}
 	}
 
@@ -516,10 +536,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			case *resolv.ConvexPolygon:
 				drawColor := c
 				tags := shape.Tags()
-				if tags.Has(tagGround) {
-					drawColor = debugGroundColor
-				} else if tags.Has(tagCreep) {
-					drawColor = debugCreepColor
+				if cell == g.lastCell {
+					if tags.Has(tagGround) {
+						drawColor = debugGroundColor
+					} else if tags.Has(tagCreep) {
+						drawColor = debugCreepColor
+					}
 				}
 				for _, l := range o.Lines() {
 					vector.StrokeLine(screen, float32(camOffsetX+cell.offsetX+l.Start.X), float32(camOffsetY+cell.offsetY+l.Start.Y), float32(camOffsetX+cell.offsetX+l.End.X), float32(camOffsetY+cell.offsetY+l.End.Y), thickness, drawColor, false)
