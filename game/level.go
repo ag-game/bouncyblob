@@ -44,6 +44,7 @@ func LoadLevel(levelName string) *level {
 				case 13, 27, 28, 57, 99:
 				default:
 					s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
+					s.Tags().Set(tagGround)
 					level.solids = append(level.solids, s)
 				}
 			}

@@ -5,20 +5,23 @@ import (
 	"github.com/solarlune/resolv"
 )
 
-type cell struct {
+type levelCell struct {
 	offsetX, offsetY float64
 
 	tiles [][]uint32
 
 	solids resolv.ShapeCollection
 
+	creeps      []*creep
+	creepShapes resolv.ShapeCollection
+
 	space *resolv.Space
 
 	seed int64
 }
 
-func newCell(seed int64, cellX int, cellY int) *cell {
-	c := &cell{
+func newCell(seed int64, cellX int, cellY int) *levelCell {
+	c := &levelCell{
 		space: resolv.NewSpace(cellWidth, cellHeight, 16, 16),
 		seed:  seed + int64(cellY)*1000000 + int64(cellX),
 	}
@@ -29,7 +32,7 @@ func newCell(seed int64, cellX int, cellY int) *cell {
 	return c
 }
 
-func (c *cell) generate() {
+func (c *levelCell) generate() {
 	const (
 		alpha      = 2
 		beta       = 2
@@ -71,7 +74,18 @@ func (c *cell) generate() {
 				case 13, 27, 28, 57, 99:
 				default:
 					s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
+					tags := s.Tags()
+					tags.Set(tagGround)
 					c.solids = append(c.solids, s)
+
+					if y == 0 {
+						continue
+					}
+					creep := newCreep(creepStatic)
+					creep.obj.SetPosition(float64(x*16)+8, float64((y-1)*16)+8)
+					c.space.Add(creep.obj)
+
+					c.creeps = append(c.creeps, creep)
 				}
 			}
 		}

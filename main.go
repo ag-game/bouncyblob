@@ -10,15 +10,18 @@ import (
 
 func main() {
 	var (
-		seed  int64
-		debug int
+		seed       int64
+		fullscreen bool
+		debug      int
 	)
 	flag.Int64Var(&seed, "seed", 0, "seed")
+	flag.BoolVar(&fullscreen, "fullscreen", false, "start fullscreen")
 	flag.IntVar(&debug, "debug", 0, "debug level")
 	flag.Parse()
 
 	g := game.NewGame()
 	g.SetSeed(seed)
+	g.SetFullscreen(fullscreen)
 	g.SetDebug(debug)
 
 	err := ebiten.RunGame(g)

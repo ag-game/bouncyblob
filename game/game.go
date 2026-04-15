@@ -33,9 +33,16 @@ const (
 )
 
 var (
-	bgColor     = color.RGBA{0, 0, 0, 255}
-	playerColor = color.RGBA{0, 0, 255, 255}
-	lavaColor   = color.RGBA{255, 0, 0, 255}
+	tagGround = resolv.NewTag("Ground")
+	tagCreep  = resolv.NewTag("Creep")
+)
+
+var (
+	bgColor          = color.RGBA{0, 0, 0, 255}
+	playerColor      = color.RGBA{0, 0, 255, 255}
+	lavaColor        = color.RGBA{255, 0, 0, 255}
+	debugGroundColor = color.RGBA{210, 180, 140, 255}
+	debugCreepColor  = color.RGBA{0, 255, 0, 255}
 )
 
 func loadImage(fileName string) *ebiten.Image {
@@ -64,16 +71,17 @@ type Game struct {
 
 	playerImg *ebiten.Image
 
-	cells map[string]*cell
+	cells map[string]*levelCell
 
 	cellX, cellY int
 
-	visible [9]*cell
+	visible [9]*levelCell
 
-	lastCell    *cell
-	currentCell *cell
+	lastCell *levelCell
 
 	seed int64
+
+	fullscreen bool
 
 	initialized bool
 
@@ -89,7 +97,7 @@ func NewGame() *Game {
 		l:         LoadLevel("01"),
 		p:         NewPlayer(),
 		playerImg: ebiten.NewImage(16, 16),
-		cells:     make(map[string]*cell),
+		cells:     make(map[string]*levelCell),
 	}
 	return g
 }
@@ -99,6 +107,10 @@ func (g *Game) initialize() {
 		g.seed = time.Now().Unix()
 	}
 	log.Printf("Seed %d", g.seed)
+
+	if g.fullscreen {
+		ebiten.SetFullscreen(true)
+	}
 
 	c := newCell(g.seed, 0, 0)
 	c.tiles = g.l.tiles
@@ -146,6 +158,10 @@ func (g *Game) SetSeed(seed int64) {
 	g.seed = seed
 }
 
+func (g *Game) SetFullscreen(fullscreen bool) {
+	g.fullscreen = fullscreen
+}
+
 func (g *Game) SetDebug(debug int) {
 	g.debug = debug
 }
@@ -163,7 +179,9 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
-	nearbyShapes := g.p.Object.SelectTouchingCells(4).FilterShapes()
+	near := g.p.Object.SelectTouchingCells(4).FilterShapes()
+	nearGround := near.ByTags(tagGround)
+	nearCreeps := near.ByTags(tagCreep)
 
 	const maxVelY = 5
 
@@ -181,7 +199,7 @@ func (g *Game) Update() error {
 			resolv.LineTest(resolv.LineTestSettings{
 				Start:       startPos,
 				End:         startPos.Add(resolv.NewVector(0, 32)),
-				TestAgainst: nearbyShapes,
+				TestAgainst: nearGround,
 				OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
 					if set.MTV.Y >= bounceThreshold {
 						return true
@@ -261,7 +279,7 @@ func (g *Game) Update() error {
 	checkVec := resolv.NewVector(0, g.p.VelY)
 	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
 		Vector:      checkVec,
-		TestAgainst: nearbyShapes,
+		TestAgainst: nearGround,
 		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
 			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 { // Hit ground.
 				if g.p.Grounded == 0 {
@@ -273,6 +291,14 @@ func (g *Game) Update() error {
 				return false
 			}
 			return true
+		},
+	})
+	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
+		Vector:      checkVec,
+		TestAgainst: nearCreeps,
+		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+			log.Println("HIT")
+			return false
 		},
 	})
 
@@ -323,7 +349,7 @@ func (g *Game) Update() error {
 	}
 
 	// Update list of visible cells.
-	var visible [9]*cell
+	var visible [9]*levelCell
 	var i int
 	for y := -1; y <= 1; y++ {
 		for x := -1; x <= 1; x++ {
@@ -380,6 +406,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		if cell == nil {
 			continue
 		}
+		// Draw tiles.
 		for y := range cell.tiles {
 			for x, tileID := range cell.tiles[y] {
 				if tileID == 0 {
@@ -394,6 +421,21 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				}
 				screen.DrawImage(g.tileImages[tileID], op)
 			}
+		}
+
+		// Draw creeps.
+		for _, creep := range cell.creeps {
+			pos := creep.obj.Position()
+			x, y := pos.X, pos.Y
+			op := newOp()
+			op.GeoM.Translate(cell.offsetX, cell.offsetY)
+			op.GeoM.Translate(x-8, y-8)
+			tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
+			if tx < -margin || tx > screenW+margin || ty < -margin || ty > screenH+margin {
+				continue
+			}
+			tileID := 28 // TODO
+			screen.DrawImage(g.tileImages[tileID], op)
 		}
 	}
 
@@ -431,8 +473,15 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			case *resolv.Circle:
 				vector.StrokeCircle(screen, float32(camOffsetX+cell.offsetX+o.Position().X), float32(camOffsetY+cell.offsetY+o.Position().Y), float32(o.Radius()), thickness, c, false)
 			case *resolv.ConvexPolygon:
+				drawColor := c
+				tags := shape.Tags()
+				if tags.Has(tagGround) {
+					drawColor = debugGroundColor
+				} else if tags.Has(tagCreep) {
+					drawColor = debugCreepColor
+				}
 				for _, l := range o.Lines() {
-					vector.StrokeLine(screen, float32(camOffsetX+cell.offsetX+l.Start.X), float32(camOffsetY+cell.offsetY+l.Start.Y), float32(camOffsetX+cell.offsetX+l.End.X), float32(camOffsetY+cell.offsetY+l.End.Y), thickness, c, false)
+					vector.StrokeLine(screen, float32(camOffsetX+cell.offsetX+l.Start.X), float32(camOffsetY+cell.offsetY+l.Start.Y), float32(camOffsetX+cell.offsetX+l.End.X), float32(camOffsetY+cell.offsetY+l.End.Y), thickness, drawColor, false)
 				}
 			}
 			return true
