@@ -219,16 +219,23 @@ func (g *Game) Update() error {
 						pct = 1 // Allow inexact hits to still achieve full bounce.
 					}
 
-					if g.p.Grounded != 0 {
-						g.p.VelY = -g.p.LastVelY
-						g.p.VelY += -maxBounce * pct
-					} else if g.p.VelY <= gravity {
-						g.p.VelY *= -1
-						g.p.VelY += -maxBounce * pct
-					} else {
-						g.p.VelY = -maxBounce * pct
+					vY := g.p.MinVelY
+					if vY == 0 {
+						vY = g.p.LastVelY
+						if vY > 0 {
+							vY *= -1
+						}
 					}
-
+					if vY > -2 {
+						vY = -2
+					}
+					g.p.VelY += vY
+					if g.p.VelY < -maxVelY {
+						g.p.VelY = -maxVelY
+					}
+					if g.p.VelY < g.p.MinVelY {
+						g.p.MinVelY = g.p.VelY
+					}
 					g.p.Object.Move(0, g.p.VelY)
 					return false
 				},
@@ -256,6 +263,7 @@ func (g *Game) Update() error {
 		g.p.Grounded--
 		if g.p.Grounded == 0 {
 			g.p.LastVelY = 0
+			g.p.MinVelY = 0
 		}
 	}
 
@@ -303,6 +311,7 @@ func (g *Game) Update() error {
 		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
 			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 { // Hit ground.
 				if g.p.Grounded == 0 {
+					g.p.MinVelY = 0
 					g.p.LastVelY = g.p.VelY
 					g.p.Grounded = 15 // 1/4 second.
 				}

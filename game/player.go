@@ -5,6 +5,7 @@ import "github.com/solarlune/resolv"
 type Player struct {
 	VelX, VelY float64 // Velocity.
 	LastVelY   float64
+	MinVelY    float64
 	Grounded   int
 	Object     *resolv.ConvexPolygon
 }
