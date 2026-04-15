@@ -179,11 +179,11 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
+	const maxVelY = 5
+
 	near := g.p.Object.SelectTouchingCells(4).FilterShapes()
 	nearGround := near.ByTags(tagGround)
 	nearCreeps := near.ByTags(tagCreep)
-
-	const maxVelY = 5
 
 	// Handle player input.
 	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
@@ -277,6 +277,22 @@ func (g *Game) Update() error {
 	}
 
 	checkVec := resolv.NewVector(0, g.p.VelY)
+
+	// Handle creep collisions.
+	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
+		Vector:      checkVec,
+		TestAgainst: nearCreeps,
+		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+			creep := set.OtherShape.Data().(*creep)
+			if creep.dead {
+				return true
+			}
+			creep.hit(g.p.VelY, g.p.LastVelY)
+			return false
+		},
+	})
+
+	// Handle ground collisions.
 	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
 		Vector:      checkVec,
 		TestAgainst: nearGround,
@@ -291,14 +307,6 @@ func (g *Game) Update() error {
 				return false
 			}
 			return true
-		},
-	})
-	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
-		Vector:      checkVec,
-		TestAgainst: nearCreeps,
-		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
-			log.Println("HIT")
-			return false
 		},
 	})
 
@@ -377,6 +385,31 @@ func (g *Game) Update() error {
 		}
 	}
 	g.visible = visible
+
+	// Update creeps.
+	for _, cell := range g.visible {
+		if cell == nil {
+			continue
+		}
+		remove := -1
+		for i, creep := range cell.creeps {
+			if creep.dead {
+				if creep.velY < maxVelY {
+					creep.velY += gravity * 2
+				}
+				pos := creep.obj.Position()
+				y := pos.Y + creep.velY
+				creep.obj.SetY(y)
+				if remove == -1 && y > screenH {
+					remove = i
+				}
+			}
+		}
+		// Remove offscreen dead creeps.
+		if remove != -1 {
+			cell.creeps = append(cell.creeps[:remove], cell.creeps[remove+1:]...)
+		}
+	}
 	return nil
 }
 
@@ -388,8 +421,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	camOffsetX := -g.camX + screenW/2
 	camOffsetY := -g.camY + screenH/2
-	newOp := func() *ebiten.DrawImageOptions {
-		op := &ebiten.DrawImageOptions{}
+	newOp := func(baseOp *ebiten.DrawImageOptions) *ebiten.DrawImageOptions {
+		op := baseOp
+		if op == nil {
+			op = &ebiten.DrawImageOptions{}
+		}
 		op.GeoM.Translate(camOffsetX, camOffsetY)
 		return op
 	}
@@ -412,7 +448,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				if tileID == 0 {
 					continue
 				}
-				op := newOp()
+				op := newOp(nil)
 				op.GeoM.Translate(cell.offsetX, cell.offsetY)
 				op.GeoM.Translate(float64(x*16), float64(y*16))
 				tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
@@ -425,9 +461,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 		// Draw creeps.
 		for _, creep := range cell.creeps {
+			baseOp := &ebiten.DrawImageOptions{}
+			if creep.dead {
+				baseOp.GeoM.Scale(1, -1)
+				baseOp.GeoM.Translate(0, 16) // Translate image back to original position after flipping.
+			}
 			pos := creep.obj.Position()
 			x, y := pos.X, pos.Y
-			op := newOp()
+			op := newOp(baseOp)
 			op.GeoM.Translate(cell.offsetX, cell.offsetY)
 			op.GeoM.Translate(x-8, y-8)
 			tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
@@ -440,7 +481,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	// Draw player placeholder sprite.
-	playerOp := newOp()
+	playerOp := newOp(nil)
 	playerOp.GeoM.Translate(g.p.Object.Position().X-8, g.p.Object.Position().Y-8)
 	screen.DrawImage(g.playerImg, playerOp)
 
