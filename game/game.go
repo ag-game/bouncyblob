@@ -16,6 +16,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/solarlune/resolv"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 //go:embed asset/image
@@ -72,6 +74,8 @@ type Game struct {
 
 	playerImg *ebiten.Image
 
+	offscreenImg *ebiten.Image
+
 	cells map[string]*levelCell
 
 	cellX, cellY int
@@ -86,6 +90,8 @@ type Game struct {
 
 	initialized bool
 
+	printer *message.Printer
+
 	debug int
 
 	gameOver bool
@@ -95,10 +101,12 @@ func NewGame() *Game {
 	ebiten.SetScreenFilterEnabled(false)
 
 	g := &Game{
-		l:         LoadLevel("01"),
-		p:         NewPlayer(),
-		playerImg: ebiten.NewImage(16, 16),
-		cells:     make(map[string]*levelCell),
+		l:            LoadLevel("01"),
+		p:            NewPlayer(),
+		playerImg:    ebiten.NewImage(16, 16),
+		cells:        make(map[string]*levelCell),
+		offscreenImg: ebiten.NewImage(screenW, screenH),
+		printer:      message.NewPrinter(language.English),
 	}
 	return g
 }
@@ -156,6 +164,16 @@ func (g *Game) initialize() {
 	}
 
 	g.initialized = true
+}
+
+func (g *Game) drawScaled(screen *ebiten.Image, message string, x float64, y float64, scale float64) {
+	g.offscreenImg.Clear()
+	ebitenutil.DebugPrint(g.offscreenImg, message)
+
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(x, y)
+	screen.DrawImage(g.offscreenImg, op)
 }
 
 func (g *Game) SetSeed(seed int64) {
@@ -514,8 +532,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	// Draw player placeholder sprite.
+	playerPos := g.p.Object.Position()
 	playerOp := newOp(nil)
-	playerOp.GeoM.Translate(g.p.Object.Position().X-8, g.p.Object.Position().Y-8)
+	playerOp.GeoM.Translate(playerPos.X-8, playerPos.Y-8)
 	screen.DrawImage(g.playerImg, playerOp)
 
 	// Draw lava.
@@ -526,6 +545,22 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
 		}
 	}
+
+	const labelMargin = 3
+
+	// Draw height.
+	label := g.printer.Sprintf("%d", 9.5*16-g.cellY*cellH-int(playerPos.Y))
+	g.drawScaled(screen, label, labelMargin, -2, 2)
+
+	// Draw velocity.
+	label = g.printer.Sprintf("%.1f", g.p.VelY)
+	if g.p.VelY == 0 {
+		label = "+0.0"
+	} else if g.p.VelY > 0 {
+		label = "+" + label
+	}
+	labelX := float64(screenW - len(label)*12)
+	g.drawScaled(screen, label, labelX-labelMargin-1, -2, 2)
 
 	if g.debug == 0 {
 		return
