@@ -631,13 +631,10 @@ func (g *Game) Update() error {
 		}
 	}
 
-	checkVec := resolv.NewVector(0, g.p.VelY)
-
 	// Handle creep collisions.
-	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
-		Vector:      checkVec,
+	g.p.Object.IntersectionTest(resolv.IntersectionTestSettings{
 		TestAgainst: nearCreeps,
-		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
+		OnIntersect: func(set resolv.IntersectionSet) bool {
 			creep := set.OtherShape.Data().(*creep)
 			if creep.dead {
 				return true
@@ -648,6 +645,8 @@ func (g *Game) Update() error {
 			return false
 		},
 	})
+
+	checkVec := resolv.NewVector(0, g.p.VelY)
 
 	// Handle ground collisions.
 	g.p.Object.ShapeLineTest(resolv.ShapeLineTestSettings{
@@ -767,13 +766,13 @@ func (g *Game) Update() error {
 				pos := creep.obj.Position()
 				if creep.flyDirection {
 					pos.X += 0.5
-					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X > cellW-16 {
-						creep.flyDirection = !creep.flyDirection
+					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X > cellW-64 {
+						creep.flyDirection = false
 					}
 				} else {
 					pos.X -= 0.5
-					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X < 16 {
-						creep.flyDirection = !creep.flyDirection
+					if math.Abs(pos.X-creep.startPosition) == creep.maxDistance || pos.X < 64 {
+						creep.flyDirection = true
 					}
 				}
 				creep.obj.SetPosition(pos.X, pos.Y)
