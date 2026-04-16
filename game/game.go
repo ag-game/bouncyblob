@@ -12,6 +12,7 @@ import (
 	"log"
 	"math"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -208,6 +209,8 @@ type Game struct {
 	tick         int
 	gameOverTick int
 	gameOverMsg  bool
+
+	exitTick int
 
 	gameOver bool
 }
@@ -453,8 +456,23 @@ func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, scr
 }
 
 func (g *Game) Update() error {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) && ebiten.IsKeyPressed(ebiten.KeyAlt) {
+		g.fullscreen = !g.fullscreen
+		ebiten.SetFullscreen(g.fullscreen)
+	}
+
+	if ebiten.IsKeyPressed(ebiten.KeyEscape) {
+		g.exitTick++
+		if g.exitTick == 90 {
+			os.Exit(0)
+			return nil
+		}
+	} else if g.exitTick != 0 {
+		g.exitTick = 0
+	}
+
 	if g.gameOver {
-		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyR) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.IsKeyJustPressed(ebiten.KeyDelete) {
 			g.initialize()
 			g.gameOver = false
 		}
