@@ -903,7 +903,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			frame := 5
 			if g.p.VelY >= 0 {
 				frame = 6
-			} else if g.p.VelY >= -2 {
+			} else if g.p.VelY >= -1.5 {
 				frame = 3
 			} else if g.p.VelY >= -8 {
 				frame = 4
