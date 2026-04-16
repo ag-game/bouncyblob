@@ -23,7 +23,9 @@ This game was created for the [2026 Plug Game Jam](https://itch.io/jam/plug-jam-
 | **Move Left** | A / Left |
 | **Move Right** | D / Right |
 | **Try Again** | R / Backspace / Delete |
-| **Fullscreen** | Alt + Enter |
+| **Mute Music** | Ctrl+M |
+| **Fullscreen** | Alt+Enter |
+| **Color** | F12 / Ctrl+C |
 | **Exit** | Hold Escape |
 
 ## Support

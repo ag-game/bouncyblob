@@ -61,18 +61,19 @@ var (
 	Players      = make(map[string]chan *audio.Player)
 
 	SoundVolumes = map[string]float64{
-		"die":  0.4,
-		"hit0": 0.4,
-		"hit1": 0.4,
-		"hit2": 0.4,
-		"hit3": 0.4,
-		"hit4": 0.4,
-		"hit5": 0.4,
-		"hit6": 0.4,
-		"hit7": 0.4,
-		"hit8": 0.4,
-		"hit9": 0.4,
-		"jump": 1,
+		"die":   0.4,
+		"hit0":  0.4,
+		"hit1":  0.4,
+		"hit2":  0.4,
+		"hit3":  0.4,
+		"hit4":  0.4,
+		"hit5":  0.4,
+		"hit6":  0.4,
+		"hit7":  0.4,
+		"hit8":  0.4,
+		"hit9":  0.4,
+		"jump":  0.8,
+		"music": 1,
 	}
 )
 
@@ -194,12 +195,16 @@ type Game struct {
 
 	seed int64
 
+	mute bool
+
 	fullscreen bool
 
 	score        int
 	scoreDisplay int
 
 	audioContext *audio.Context
+
+	musicPlayer *audio.Player
 
 	initialized bool
 
@@ -279,7 +284,7 @@ func (g *Game) loadAudio() {
 
 	// Associate loader functions with audio assets.
 	extensions := []string{".mp3", ".ogg", ".wav"}
-	songNames := []string{} // TODO
+	songNames := []string{"music"}
 	err := fs.WalkDir(audioFS, filepath.ToSlash(filepath.Join("asset", "audio")), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -317,6 +322,11 @@ func (g *Game) loadAudio() {
 	for name := range Sounds {
 		Players[name] = make(chan *audio.Player, 2)
 		go g.generatePlayers(name, slices.Contains(songNames, name), Players[name])
+	}
+
+	g.musicPlayer = playSound("music", 1)
+	if g.mute {
+		g.musicPlayer.Pause()
 	}
 }
 
@@ -441,6 +451,10 @@ func (g *Game) SetSeed(seed int64) {
 	g.seed = seed
 }
 
+func (g *Game) SetMute(mute bool) {
+	g.mute = mute
+}
+
 func (g *Game) SetFullscreen(fullscreen bool) {
 	g.fullscreen = fullscreen
 }
@@ -460,6 +474,15 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) && ebiten.IsKeyPressed(ebiten.KeyAlt) {
 		g.fullscreen = !g.fullscreen
 		ebiten.SetFullscreen(g.fullscreen)
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyM) && ebiten.IsKeyPressed(ebiten.KeyControl) {
+		g.mute = !g.mute
+		if g.mute {
+			g.musicPlayer.Pause()
+		} else {
+			g.musicPlayer.Play()
+		}
 	}
 
 	if runtime.GOARCH != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
@@ -563,7 +586,7 @@ func (g *Game) Update() error {
 	}
 
 	// Toggle player color.
-	if inpututil.IsKeyJustPressed(ebiten.KeyF12) || (inpututil.IsKeyJustPressed(ebiten.KeyC) && ebiten.IsKeyPressed(ebiten.KeyControl) && ebiten.IsKeyPressed(ebiten.KeyShift)) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF12) || (inpututil.IsKeyJustPressed(ebiten.KeyC) && ebiten.IsKeyPressed(ebiten.KeyControl)) {
 		g.p.Pink = !g.p.Pink
 		if !g.p.Pink {
 			g.playerImg = g.playerGreenFrames[g.p.Idle]
