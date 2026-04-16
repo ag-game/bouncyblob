@@ -242,7 +242,7 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
-	const maxVelY = 15
+	const maxVelY = 64
 
 	near := g.p.Object.SelectTouchingCells(4).FilterShapes()
 	nearGround := near.ByTags(tagGround)
@@ -557,7 +557,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		bgOp.GeoM.Scale(2, 2)
 		tX, tY := -g.p.VelX, -g.p.VelY
 		tX, tY = tX/float64(3-i), tY/float64(3-i)
-		bgOp.GeoM.Translate(tX, -8+tY)
+		bgOp.GeoM.Translate(tX, -22+tY)
 		screen.DrawImage(g.backgroundImages[i], bgOp)
 	}
 
@@ -637,11 +637,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	const labelMargin = 3
 
 	// Draw height.
-	label := g.printer.Sprintf("%d", 9.5*16-g.cellY*cellH-int(playerPos.Y))
+	label := g.printer.Sprintf("%dFT", (9.5*16-g.cellY*cellH-int(playerPos.Y))/4)
 	g.drawScaled(screen, label, labelMargin, -2, 2)
 
 	// Draw velocity.
-	label = g.printer.Sprintf("%.1f", g.p.VelY)
+	label = g.printer.Sprintf("%.1f", g.p.VelY/4)
 	if g.p.VelY == 0 {
 		label = "+0.0"
 	} else if g.p.VelY > 0 {
