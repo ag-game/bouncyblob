@@ -193,7 +193,11 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
 		const bounceThreshold = 16
 		const maxBounce = 1
+		var handled bool
 		for i := 0; i < 2; i++ {
+			if handled {
+				break
+			}
 			startPos := g.p.Object.Position().Add(resolv.NewVector(0, 16))
 			if i == 0 {
 				startPos = startPos.Add(resolv.NewVector(-8, 0))
@@ -220,23 +224,19 @@ func (g *Game) Update() error {
 					}
 
 					vY := g.p.MinVelY
-					if vY == 0 {
-						vY = g.p.LastVelY
-						if vY > 0 {
-							vY *= -1
-						}
+					if g.p.VelY < 0 {
+						vY += g.p.MinVelY
 					}
-					if vY > -2 {
-						vY = -2
+					if vY > -4 {
+						vY = -4
 					}
-					g.p.VelY += vY
+					g.p.VelY = -math.Abs(g.p.LastVelY) + vY
 					if g.p.VelY < -maxVelY {
 						g.p.VelY = -maxVelY
 					}
-					if g.p.VelY < g.p.MinVelY {
-						g.p.MinVelY = g.p.VelY
-					}
 					g.p.Object.Move(0, g.p.VelY)
+					g.p.Grounded = 0
+					handled = true
 					return false
 				},
 			})
@@ -280,6 +280,10 @@ func (g *Game) Update() error {
 		}
 	}
 
+	if g.p.VelY > g.p.MinVelY {
+		g.p.MinVelY = g.p.VelY
+	}
+
 	// Prototyping.
 	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
 		g.p.VelX -= 0.1
@@ -309,7 +313,7 @@ func (g *Game) Update() error {
 		Vector:      checkVec,
 		TestAgainst: nearGround,
 		OnIntersect: func(set resolv.IntersectionSet, index, max int) bool {
-			if g.p.VelY >= 0 && set.Intersections[0].Normal.Y < 0 { // Hit ground.
+			if g.p.VelY > 0 && set.Intersections[0].Normal.Y < 0 { // Hit ground.
 				if g.p.Grounded == 0 {
 					g.p.MinVelY = 0
 					g.p.LastVelY = g.p.VelY
@@ -377,7 +381,6 @@ func (g *Game) Update() error {
 			cellX, cellY := g.cellX+x, g.cellY+y
 			cellPos := fmt.Sprintf("%d,%d", cellX, cellY)
 			if g.cells[cellPos] == nil {
-				log.Printf("Generating cell %s...", cellPos)
 				c := newCell(g.seed, cellX, cellY)
 				if cellY < 0 {
 					c.generate()
@@ -385,7 +388,6 @@ func (g *Game) Update() error {
 				g.cells[cellPos] = c
 			}
 			if y == 0 && x == 0 && g.cells[cellPos] != g.lastCell {
-				log.Println("ENTER CELL", cellPos)
 				if g.lastCell != nil {
 					g.lastCell.space.Remove(g.p.Object)
 				}
@@ -461,11 +463,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 
 	// Draw background.
-	bgOp := &ebiten.DrawImageOptions{}
-	bgOp.GeoM.Scale(2, 2)
-	screen.DrawImage(g.backgroundImages[0], bgOp)
-	screen.DrawImage(g.backgroundImages[1], bgOp)
-	screen.DrawImage(g.backgroundImages[2], bgOp)
+	for i := 0; i < 3; i++ {
+		bgOp := &ebiten.DrawImageOptions{}
+		bgOp.GeoM.Scale(2, 2)
+		tX, tY := -g.p.VelX, -g.p.VelY
+		tX, tY = tX/float64(3-i), tY/float64(3-i)
+		bgOp.GeoM.Translate(tX, -8+tY)
+		screen.DrawImage(g.backgroundImages[i], bgOp)
+	}
 
 	for _, cell := range g.visible {
 		if cell == nil {
@@ -493,7 +498,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			baseOp := &ebiten.DrawImageOptions{}
 			if creep.dead {
 				baseOp.GeoM.Scale(1, -1)
-				baseOp.GeoM.Translate(0, 16) // Translate image back to original position after flipping.
+				baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
 			}
 			pos := creep.obj.Position()
 			x, y := pos.X, pos.Y

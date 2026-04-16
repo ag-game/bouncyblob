@@ -105,7 +105,7 @@ func (c *levelCell) generate() {
 					}
 
 					// Add air creep.
-					if y > 10 {
+					if y > 10 && (x%3 == 0 || x%5 == 0 || x%7 == 0) {
 						haveTile := c.tiles[y-10][x] != 0
 						if !haveTile {
 							creep := newCreep(creepDynamicAir, c)
