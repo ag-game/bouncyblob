@@ -512,7 +512,7 @@ func (g *Game) Update() error {
 	const gravity = 0.05
 	const maxVelY = 64
 
-	near := g.p.Object.SelectTouchingCells(4).FilterShapes()
+	near := g.p.Object.SelectTouchingCells(8).FilterShapes()
 	nearGround := near.ByTags(tagGround)
 	nearCreeps := near.ByTags(tagCreep)
 
