@@ -58,7 +58,8 @@ var (
 	Players      = make(map[string]chan *audio.Player)
 
 	SoundVolumes = map[string]float64{
-		"jump": 1,
+		"die":  1,
+		"jump": 5,
 	}
 )
 
@@ -459,7 +460,7 @@ func (g *Game) Update() error {
 						return true
 					}
 
-					go playSound("jump", 5)
+					go playSound("jump", 1)
 					distance := set.MTV.Y
 					if distance < 7 {
 						distance = 0
@@ -598,6 +599,7 @@ func (g *Game) Update() error {
 
 	if g.cellY >= 0 && g.p.Object.Position().Y >= lavaY {
 		g.gameOver = true
+		go playSound("die", 1)
 	}
 
 	const camTargetRate = 1 // Easing disabled due to stuttering when crossing cell boundaries.
