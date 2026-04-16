@@ -61,18 +61,18 @@ var (
 	Players      = make(map[string]chan *audio.Player)
 
 	SoundVolumes = map[string]float64{
-		"die":  1,
-		"hit0": 1,
-		"hit1": 1,
-		"hit2": 1,
-		"hit3": 1,
-		"hit4": 1,
-		"hit5": 1,
-		"hit6": 1,
-		"hit7": 1,
-		"hit8": 1,
-		"hit9": 1,
-		"jump": 3,
+		"die":  0.4,
+		"hit0": 0.4,
+		"hit1": 0.4,
+		"hit2": 0.4,
+		"hit3": 0.4,
+		"hit4": 0.4,
+		"hit5": 0.4,
+		"hit6": 0.4,
+		"hit7": 0.4,
+		"hit8": 0.4,
+		"hit9": 0.4,
+		"jump": 1,
 	}
 )
 
