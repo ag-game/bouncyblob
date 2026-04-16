@@ -42,8 +42,6 @@ func (c *levelCell) generate() {
 	var max, min float64
 	for y := range c.tiles {
 		for x := range c.tiles[y] {
-			/*pX, pY := float64(x), float64(y)
-			pX, pY = pX/100, pY/100*/
 			pX, pY := c.offsetX/16+float64(x), c.offsetY/16+float64(y)
 			noise := p.Noise2D(pX/200, pY/200)
 			if noise > max {
@@ -53,9 +51,9 @@ func (c *levelCell) generate() {
 				min = noise
 			}
 			if noise < -0.3 {
-				c.tiles[y][x] = 42
+				c.tiles[y][x] = 8
 			} else if noise > 0.25 {
-				c.tiles[y][x] = 12
+				c.tiles[y][x] = 68
 			}
 		}
 	}
@@ -68,8 +66,26 @@ func (c *levelCell) generate() {
 
 	for y := range c.tiles {
 		for x, tileID := range c.tiles[y] {
-			// Add collision rects.
 			haveTileAbove := y > 0 && c.tiles[y-1][x] != 0
+
+			// Replace ground tiles.
+			if tileID == 8 {
+				if haveTileAbove {
+					tileID = 39
+				} else {
+					tileID = 10
+				}
+				c.tiles[y][x] = tileID
+			} else if tileID == 68 {
+				if haveTileAbove {
+					tileID = 99
+				} else {
+					tileID = 70
+				}
+				c.tiles[y][x] = tileID
+			}
+
+			// Add collision rects.
 			if tileID != 0 && !haveTileAbove {
 				switch tileID {
 				case 13, 27, 28, 57, 99:
