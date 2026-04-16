@@ -314,6 +314,16 @@ func (g *Game) Update() error {
 		}
 	}
 
+	// Toggle player color.
+	if inpututil.IsKeyJustPressed(ebiten.KeyF12) || (inpututil.IsKeyJustPressed(ebiten.KeyC) && ebiten.IsKeyPressed(ebiten.KeyControl) && ebiten.IsKeyPressed(ebiten.KeyShift)) {
+		g.p.Pink = !g.p.Pink
+		if !g.p.Pink {
+			g.playerImg = g.playerGreenFrames[g.p.Idle]
+		} else {
+			g.playerImg = g.playerPinkFrames[g.p.Idle]
+		}
+	}
+
 	if g.p.VelY < -maxVelY {
 		g.p.VelY = -maxVelY
 	}
@@ -516,7 +526,11 @@ func (g *Game) Update() error {
 		if g.p.Idle == idleFrames {
 			g.p.Idle = 0
 		}
-		g.playerImg = g.playerGreenFrames[g.p.Idle]
+		if !g.p.Pink {
+			g.playerImg = g.playerGreenFrames[g.p.Idle]
+		} else {
+			g.playerImg = g.playerPinkFrames[g.p.Idle]
+		}
 	}
 
 	if g.score > g.scoreDisplay {
@@ -620,7 +634,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		} else if g.p.VelY >= -8 {
 			frame = 4
 		}
-		screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+		if !g.p.Pink {
+			screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+		} else {
+			screen.DrawImage(g.playerPinkFrames[frame], playerOp)
+		}
 	} else {
 		screen.DrawImage(g.playerImg, playerOp)
 	}

@@ -10,6 +10,7 @@ type Player struct {
 	Grounded   int
 	Idle       int
 	Object     *resolv.ConvexPolygon
+	Pink       bool
 }
 
 func NewPlayer() *Player {
