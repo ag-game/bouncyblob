@@ -88,7 +88,7 @@ func (c *levelCell) generate() {
 			// Add collision rects.
 			if tileID != 0 && !haveTileAbove {
 				switch tileID {
-				case 13, 27, 28, 57, 99:
+				case 13, 27, 28, 39, 57, 99:
 				default:
 					s := resolv.NewRectangleFromTopLeft(float64(x*16), float64(y*16), 16, 16)
 					tags := s.Tags()

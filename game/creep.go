@@ -26,9 +26,9 @@ type creep struct {
 }
 
 func newCreep(t creepType, cell *levelCell) *creep {
-	tileID := 28
+	tileID := 13
 	if t == creepDynamicAir {
-		tileID = 13
+		tileID = 28
 	}
 
 	obj := resolv.NewRectangle(0, 0, 16, 16)
