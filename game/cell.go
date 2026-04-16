@@ -42,8 +42,8 @@ func (c *levelCell) generate() {
 	var max, min float64
 	for y := range c.tiles {
 		for x := range c.tiles[y] {
-			pX, pY := c.offsetX/16+float64(x), c.offsetY/16+float64(y)
-			noise := p.Noise2D(pX/200, pY/200)
+			pX, pY := float64(x)/(cellW/16), float64(y)/(cellH/16)
+			noise := p.Noise2D(2*pX-1, 2*pY-1)
 			if noise > max {
 				max = noise
 			}

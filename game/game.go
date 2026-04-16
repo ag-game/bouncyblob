@@ -467,7 +467,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.DrawImage(g.backgroundImages[1], bgOp)
 	screen.DrawImage(g.backgroundImages[2], bgOp)
 
-	const margin = 16
 	for _, cell := range g.visible {
 		if cell == nil {
 			continue
@@ -482,7 +481,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				op.GeoM.Translate(cell.offsetX, cell.offsetY)
 				op.GeoM.Translate(float64(x*16), float64(y*16))
 				tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
-				if tx < -margin || tx > screenW+margin || ty < -margin || ty > screenH+margin {
+				if offscreen(tx, ty) {
 					continue
 				}
 				screen.DrawImage(g.tileImages[tileID], op)
@@ -502,7 +501,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			op.GeoM.Translate(cell.offsetX, cell.offsetY)
 			op.GeoM.Translate(x-8, y-8)
 			tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
-			if tx < -margin || tx > screenW+margin || ty < -margin || ty > screenH+margin {
+			if offscreen(tx, ty) {
 				continue
 			}
 			screen.DrawImage(g.tileImages[creep.tileID], op)
@@ -539,6 +538,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			c = color.RGBA{255, 255, 255, 255}
 		}
 		cell.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
+			pos := shape.Position()
+			if offscreen(camOffsetX+cell.offsetX+pos.X, camOffsetY+cell.offsetY+pos.Y) {
+				return true
+			}
 			switch o := shape.(type) {
 			case *resolv.Circle:
 				vector.StrokeCircle(screen, float32(camOffsetX+cell.offsetX+o.Position().X), float32(camOffsetY+cell.offsetY+o.Position().Y), float32(o.Radius()), thickness, c, false)
@@ -567,4 +570,9 @@ func rectOverlaps(r1 image.Rectangle, r2 image.Rectangle) bool {
 	return !r1.Empty() && !r2.Empty() &&
 		r2.Min.X <= r1.Max.X && r1.Min.X <= r2.Max.X &&
 		r2.Min.Y <= r1.Max.Y && r1.Min.Y <= r2.Max.Y
+}
+
+func offscreen(x float64, y float64) bool {
+	const margin = 16
+	return x < -margin || x > screenW+margin || y < -margin || y > screenH+margin
 }
