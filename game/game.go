@@ -865,6 +865,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			// Draw creeps.
 			for _, creep := range cell.creeps {
 				baseOp := &ebiten.DrawImageOptions{}
+				if creep.flyDirection {
+					baseOp.GeoM.Scale(-1, 1)
+					baseOp.GeoM.Translate(16, 0)
+				}
 				if creep.dead {
 					baseOp.GeoM.Scale(1, -1)
 					baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
