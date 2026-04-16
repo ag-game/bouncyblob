@@ -6,13 +6,16 @@ type Player struct {
 	VelX, VelY float64 // Velocity.
 	LastVelY   float64
 	MinVelY    float64
+	Direction  bool
 	Grounded   int
+	Idle       int
 	Object     *resolv.ConvexPolygon
 }
 
 func NewPlayer() *Player {
 	p := &Player{
 		Object: resolv.NewRectangle(0, 0, 16, 16),
+		Idle:   2,
 	}
 	return p
 }

@@ -74,6 +74,9 @@ type Game struct {
 
 	playerImg *ebiten.Image
 
+	playerPinkFrames  []*ebiten.Image
+	playerGreenFrames []*ebiten.Image
+
 	offscreenImg *ebiten.Image
 
 	cells map[string]*levelCell
@@ -97,6 +100,8 @@ type Game struct {
 
 	debug int
 
+	tick int
+
 	gameOver bool
 }
 
@@ -106,7 +111,6 @@ func NewGame() *Game {
 	g := &Game{
 		l:            LoadLevel("01"),
 		p:            NewPlayer(),
-		playerImg:    ebiten.NewImage(16, 16),
 		cells:        make(map[string]*levelCell),
 		offscreenImg: ebiten.NewImage(screenW, screenH),
 		printer:      message.NewPrinter(language.English),
@@ -139,8 +143,6 @@ func (g *Game) initialize() {
 	g.p.Object.SetPosition(startX, startY)
 	g.camX, g.camY = startX, startY
 
-	g.playerImg.Fill(playerColor)
-
 	backgrounds := []string{
 		"desert_0",
 		"desert_1",
@@ -165,6 +167,42 @@ func (g *Game) initialize() {
 		r := image.Rect(x*16, y*16, (x+1)*16, (y+1)*16)
 		g.tileImages[i] = tileImage.SubImage(r).(*ebiten.Image)
 	}
+
+	playerImage := loadImage("blockland/enemies.png")
+	for i := 0; i < 2; i++ {
+		// Add idle frames.
+		for offset := 0; offset < 3; offset++ {
+			x, y := offset, 12
+			if i == 1 {
+				y += 3
+			}
+			pX, pY := x*16, y*16
+			r := image.Rect(pX, pY, pX+16, pY+16)
+			img := playerImage.SubImage(r).(*ebiten.Image)
+			if i == 0 {
+				g.playerPinkFrames = append(g.playerPinkFrames, img)
+			} else {
+				g.playerGreenFrames = append(g.playerGreenFrames, img)
+			}
+		}
+
+		// Add walk frames.
+		for offset := 0; offset < 4; offset++ {
+			x, y := offset*3, 13
+			if i == 1 {
+				y += 3
+			}
+			pX, pY := x*16, y*16
+			r := image.Rect(pX, pY, pX+16, pY+16)
+			img := playerImage.SubImage(r).(*ebiten.Image)
+			if i == 0 {
+				g.playerPinkFrames = append(g.playerPinkFrames, img)
+			} else {
+				g.playerGreenFrames = append(g.playerGreenFrames, img)
+			}
+		}
+	}
+	g.playerImg = g.playerGreenFrames[0]
 
 	g.initialized = true
 }
@@ -306,11 +344,19 @@ func (g *Game) Update() error {
 	}
 
 	// Prototyping.
-	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
+	pressLeft := ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft)
+	pressRight := ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight)
+	if pressLeft {
 		g.p.VelX -= 0.1
+		if !pressRight {
+			g.p.Direction = true
+		}
 	}
-	if ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight) {
+	if pressRight {
 		g.p.VelX += 0.1
+		if !pressLeft {
+			g.p.Direction = false
+		}
 	}
 
 	checkVec := resolv.NewVector(0, g.p.VelY)
@@ -464,12 +510,26 @@ func (g *Game) Update() error {
 		}
 	}
 
+	if g.p.Grounded != 0 && g.tick%30 == 0 {
+		const idleFrames = 3
+		g.p.Idle++
+		if g.p.Idle == idleFrames {
+			g.p.Idle = 0
+		}
+		g.playerImg = g.playerGreenFrames[g.p.Idle]
+	}
+
 	if g.score > g.scoreDisplay {
 		delta := (g.score - g.scoreDisplay) / 10
 		if delta < 1 {
 			delta = 1
 		}
 		g.scoreDisplay += delta
+	}
+
+	g.tick++
+	if g.tick == 60 {
+		g.tick = 0
 	}
 	return nil
 }
@@ -542,11 +602,28 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	// Draw player placeholder sprite.
+	// Draw player.
 	playerPos := g.p.Object.Position()
-	playerOp := newOp(nil)
+	baseOp := &ebiten.DrawImageOptions{}
+	if g.p.Direction {
+		baseOp.GeoM.Scale(-1, 1)
+		baseOp.GeoM.Translate(16, 0)
+	}
+	playerOp := newOp(baseOp)
 	playerOp.GeoM.Translate(playerPos.X-8, playerPos.Y-8)
-	screen.DrawImage(g.playerImg, playerOp)
+	if g.p.Grounded == 0 {
+		frame := 5
+		if g.p.VelY >= 0 {
+			frame = 6
+		} else if g.p.VelY >= -2 {
+			frame = 3
+		} else if g.p.VelY >= -8 {
+			frame = 4
+		}
+		screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+	} else {
+		screen.DrawImage(g.playerImg, playerOp)
+	}
 
 	// Draw lava.
 	if g.cellY >= 0 {
