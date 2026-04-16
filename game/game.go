@@ -72,7 +72,7 @@ var (
 		"hit7":  0.4,
 		"hit8":  0.4,
 		"hit9":  0.4,
-		"jump":  0.8,
+		"jump":  0.6,
 		"music": 1,
 	}
 )
@@ -540,18 +540,6 @@ func (g *Game) Update() error {
 						return true
 					}
 
-					go playSound("jump", 1)
-					distance := set.MTV.Y
-					if distance < 7 {
-						distance = 0
-					} else {
-						distance -= 7
-					}
-					pct := 1 - (distance / bounceThreshold)
-					if pct > 0.5 {
-						pct = 1 // Allow inexact hits to still achieve full bounce.
-					}
-
 					vY := g.p.MinVelY
 					if g.p.VelY < 0 {
 						vY += g.p.MinVelY
@@ -565,6 +553,9 @@ func (g *Game) Update() error {
 					}
 					g.p.Object.Move(0, g.p.VelY)
 					g.p.Grounded = 0
+
+					pct := -g.p.VelY / float64(maxVelY)
+					go playSound("jump", 1+2*pct)
 
 					handled = true
 					return false
