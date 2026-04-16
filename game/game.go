@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"math/rand/v2"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,7 +60,17 @@ var (
 
 	SoundVolumes = map[string]float64{
 		"die":  1,
-		"jump": 5,
+		"hit0": 1,
+		"hit1": 1,
+		"hit2": 1,
+		"hit3": 1,
+		"hit4": 1,
+		"hit5": 1,
+		"hit6": 1,
+		"hit7": 1,
+		"hit8": 1,
+		"hit9": 1,
+		"jump": 3,
 	}
 )
 
@@ -571,6 +582,8 @@ func (g *Game) Update() error {
 			if creep.dead {
 				return true
 			}
+			hitSound := fmt.Sprintf("hit%d", rand.IntN(10))
+			go playSound(hitSound, 1)
 			g.score += creep.hit(g.p.VelY, g.p.LastVelY)
 			return false
 		},
