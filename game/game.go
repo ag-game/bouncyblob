@@ -1,17 +1,26 @@
 package game
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"image"
 	"image/color"
 	_ "image/png"
+	"io"
+	"io/fs"
 	"log"
 	"math"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/hajimehoshi/ebiten/v2/audio/mp3"
+	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
+	"github.com/hajimehoshi/ebiten/v2/audio/wav"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -23,6 +32,9 @@ import (
 //go:embed asset/image
 var imageFS embed.FS
 
+//go:embed asset/audio
+var audioFS embed.FS
+
 const (
 	screenW = 512
 	screenH = 288
@@ -32,12 +44,22 @@ const (
 
 	lavaY = 20 * 16
 
+	sampleRate = 44100
+
 	maxDebug = 2
 )
 
 var (
 	tagGround = resolv.NewTag("Ground")
 	tagCreep  = resolv.NewTag("Creep")
+
+	Sounds       = make(map[string][]byte)
+	SoundLoaders = make(map[string]audioFunc)
+	Players      = make(map[string]chan *audio.Player)
+
+	SoundVolumes = map[string]float64{
+		"jump": 1,
+	}
 )
 
 var (
@@ -47,6 +69,15 @@ var (
 	debugGroundColor = color.RGBA{210, 180, 140, 255}
 	debugCreepColor  = color.RGBA{0, 255, 0, 255}
 )
+
+// audioStream is an audio stream.
+type audioStream interface {
+	io.ReadSeeker
+	Length() int64
+}
+
+// audioFunc is an audio loader function.
+type audioFunc func([]byte) (audioStream, error)
 
 func loadImage(fileName string) *ebiten.Image {
 	f, err := imageFS.Open(filepath.ToSlash(filepath.Join("asset", "image", fileName)))
@@ -61,6 +92,66 @@ func loadImage(fileName string) *ebiten.Image {
 		log.Fatal(err)
 	}
 	return ebiten.NewImageFromImage(source)
+}
+
+// loadMP3 loads MP3 audio data.
+func loadMP3(buf []byte) (audioStream, error) {
+	stream, err := mp3.DecodeWithSampleRate(sampleRate, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+
+	return stream, nil
+}
+
+// loadOGG loads OGG audio data.
+func loadOGG(buf []byte) (audioStream, error) {
+	stream, err := vorbis.DecodeWithSampleRate(sampleRate, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+	return stream, nil
+}
+
+// loadWAV loads WAV audio data.
+func loadWAV(buf []byte) (audioStream, error) {
+	stream, err := wav.DecodeWithSampleRate(sampleRate, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+	return stream, nil
+}
+
+// newStream returns a new stream for the specified sound.
+func newStream(name string) (audioStream, error) {
+	loader := SoundLoaders[name]
+	if loader == nil {
+		return nil, fmt.Errorf("unrecognized audio format: %s", name)
+	}
+	buf := Sounds[name]
+	if buf == nil {
+		return nil, fmt.Errorf("unrecognized sound: %s", name)
+	}
+	return loader(buf)
+}
+
+// playSound plays the specified sound at the provided screen location, applying
+// stereo panning. The base volume is multiplied by the volume parameter.
+func playSound(name string, volume float64) *audio.Player {
+	// Obtain a pre-loaded player from the associated Players channel.
+	player := <-Players[name]
+
+	// Calculate volume.
+	v := SoundVolumes[name] * volume
+
+	// Apply volume.
+	if v != 1 {
+		player.SetVolume(v)
+	}
+
+	// Start playing sound.
+	player.Play()
+	return player
 }
 
 type Game struct {
@@ -94,6 +185,8 @@ type Game struct {
 	score        int
 	scoreDisplay int
 
+	audioContext *audio.Context
+
 	initialized bool
 
 	printer *message.Printer
@@ -118,7 +211,101 @@ func NewGame() *Game {
 	return g
 }
 
+// newPlayer returns a new player for the specified sound.
+func (g *Game) newPlayer(name string, loop bool) (*audio.Player, error) {
+	// Create new stream.
+	stream, err := newStream(name)
+	if err != nil {
+		return nil, err
+	}
+
+	// Loop stream when enabled. This is used when playing music.
+	var s io.ReadSeeker
+	if loop {
+		s = audio.NewInfiniteLoop(stream, stream.Length())
+	} else {
+		s = stream
+	}
+
+	// Create new player.
+	player, err := g.audioContext.NewPlayer(s)
+	if err != nil {
+		return nil, err
+	}
+
+	// Set buffer size. Non-looping sounds use a small buffer for instant playback.
+	// Looping sounds use a large buffer for better performance.
+	if !loop {
+		player.SetBufferSize(50 * time.Millisecond)
+	} else {
+		player.SetBufferSize(500 * time.Millisecond)
+	}
+	return player, nil
+}
+
+// generatePlayers generates ready-to-use players for the specified sound.
+func (g *Game) generatePlayers(name string, loop bool, players chan *audio.Player) {
+	for {
+		player, err := g.newPlayer(name, loop)
+		if err != nil {
+			log.Fatal(err)
+		}
+		players <- player
+	}
+}
+
+// loadAudio loads all audio assets by associating the appropriate loader
+// functions with each audio file and starting goroutines to generate sound
+// players on-demand.
+func (g *Game) loadAudio() {
+	g.audioContext = audio.NewContext(sampleRate)
+
+	// Associate loader functions with audio assets.
+	extensions := []string{".mp3", ".ogg", ".wav"}
+	songNames := []string{} // TODO
+	err := fs.WalkDir(audioFS, filepath.ToSlash(filepath.Join("asset", "audio")), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		} else if d.IsDir() {
+			return nil
+		}
+		ext := filepath.Ext(d.Name())
+		if !slices.Contains(extensions, ext) {
+			return nil
+		}
+		name := strings.TrimSuffix(filepath.Base(d.Name()), ext)
+		buf, err := audioFS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		Sounds[name] = buf
+		switch ext {
+		case ".mp3":
+			SoundLoaders[name] = loadMP3
+		case ".ogg":
+			SoundLoaders[name] = loadOGG
+		case ".wav":
+			SoundLoaders[name] = loadWAV
+		default:
+			return fmt.Errorf("unrecognized audio extension: %s", ext)
+		}
+		return nil
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Create a channel for each audio asset holding two ready-to-use players.
+	Players = make(map[string]chan *audio.Player)
+	for name := range Sounds {
+		Players[name] = make(chan *audio.Player, 2)
+		go g.generatePlayers(name, slices.Contains(songNames, name), Players[name])
+	}
+}
+
 func (g *Game) initialize() {
+	g.loadAudio()
+
 	if g.seed == 0 {
 		g.seed = time.Now().Unix()
 	}
@@ -271,6 +458,8 @@ func (g *Game) Update() error {
 					if set.MTV.Y >= bounceThreshold {
 						return true
 					}
+
+					go playSound("jump", 5)
 					distance := set.MTV.Y
 					if distance < 7 {
 						distance = 0
@@ -295,6 +484,7 @@ func (g *Game) Update() error {
 					}
 					g.p.Object.Move(0, g.p.VelY)
 					g.p.Grounded = 0
+
 					handled = true
 					return false
 				},
