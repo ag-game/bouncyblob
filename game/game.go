@@ -88,6 +88,9 @@ type Game struct {
 
 	fullscreen bool
 
+	score        int
+	scoreDisplay int
+
 	initialized bool
 
 	printer *message.Printer
@@ -321,7 +324,7 @@ func (g *Game) Update() error {
 			if creep.dead {
 				return true
 			}
-			creep.hit(g.p.VelY, g.p.LastVelY)
+			g.score += creep.hit(g.p.VelY, g.p.LastVelY)
 			return false
 		},
 	})
@@ -460,6 +463,14 @@ func (g *Game) Update() error {
 			cell.creeps = append(cell.creeps[:remove], cell.creeps[remove+1:]...)
 		}
 	}
+
+	if g.score > g.scoreDisplay {
+		delta := (g.score - g.scoreDisplay) / 10
+		if delta < 1 {
+			delta = 1
+		}
+		g.scoreDisplay += delta
+	}
 	return nil
 }
 
@@ -561,6 +572,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	labelX := float64(screenW - len(label)*12)
 	g.drawScaled(screen, label, labelX-labelMargin-1, -2, 2)
+
+	// Draw score.
+	label = g.printer.Sprintf("%d", g.scoreDisplay)
+	g.drawScaled(screen, label, labelMargin, screenH-28-2, 2)
 
 	if g.debug == 0 {
 		return
