@@ -462,7 +462,7 @@ func (g *Game) Update() error {
 		ebiten.SetFullscreen(g.fullscreen)
 	}
 
-	if runtime.GOOS != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
+	if runtime.GOARCH != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
 		g.exitTick++
 		if g.exitTick == 90 {
 			os.Exit(0)
