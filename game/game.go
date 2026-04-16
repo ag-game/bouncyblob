@@ -14,6 +14,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -461,7 +462,7 @@ func (g *Game) Update() error {
 		ebiten.SetFullscreen(g.fullscreen)
 	}
 
-	if ebiten.IsKeyPressed(ebiten.KeyEscape) {
+	if runtime.GOOS != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
 		g.exitTick++
 		if g.exitTick == 90 {
 			os.Exit(0)
