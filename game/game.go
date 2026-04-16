@@ -205,7 +205,9 @@ type Game struct {
 
 	debug int
 
-	tick int
+	tick         int
+	gameOverTick int
+	gameOverMsg  bool
 
 	gameOver bool
 }
@@ -216,7 +218,6 @@ func NewGame() *Game {
 	g := &Game{
 		l:            LoadLevel("01"),
 		p:            NewPlayer(),
-		cells:        make(map[string]*levelCell),
 		offscreenImg: ebiten.NewImage(screenW, screenH),
 		printer:      message.NewPrinter(language.English),
 	}
@@ -316,7 +317,23 @@ func (g *Game) loadAudio() {
 }
 
 func (g *Game) initialize() {
-	g.loadAudio()
+	if !g.gameOver {
+		g.loadAudio()
+	} else {
+		g.seed = 0
+		g.score = 0
+		g.scoreDisplay = 0
+		g.cellX, g.cellY = 0, 0
+		g.p.VelX, g.p.VelY = 0, 0
+		g.p.MinVelY = 0
+		g.p.LastVelY = 0
+		g.p.Grounded = 0
+		g.tick = 0
+		g.gameOverTick = 0
+		g.gameOverMsg = false
+	}
+
+	g.cells = make(map[string]*levelCell)
 
 	if g.seed == 0 {
 		g.seed = time.Now().Unix()
@@ -437,6 +454,16 @@ func (g *Game) Layout(outsideWidth int, outsideHeight int) (screenWidth int, scr
 
 func (g *Game) Update() error {
 	if g.gameOver {
+		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+			g.initialize()
+			g.gameOver = false
+		}
+
+		g.gameOverTick++
+		if g.gameOverTick == 120 {
+			g.gameOverTick = 0
+			g.gameOverMsg = !g.gameOverMsg
+		}
 		return nil
 	}
 
@@ -612,6 +639,7 @@ func (g *Game) Update() error {
 
 	if g.cellY >= 0 && g.p.Object.Position().Y >= lavaY {
 		g.gameOver = true
+		g.p.VelY = 0
 		go playSound("die", 1)
 	}
 
@@ -754,10 +782,7 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	if g.gameOver {
-		screen.Fill(lavaColor)
-		return
-	}
+	playerPos := g.p.Object.Position()
 
 	camOffsetX := -g.camX + screenW/2
 	camOffsetY := -g.camY + screenH/2
@@ -770,90 +795,93 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		return op
 	}
 
-	// Draw background.
-	for i := 0; i < 3; i++ {
-		bgOp := &ebiten.DrawImageOptions{}
-		bgOp.GeoM.Scale(2, 2)
-		tX, tY := -g.p.VelX, -g.p.VelY
-		tX, tY = tX/float64(3-i), tY/float64(3-i)
-		bgOp.GeoM.Translate(tX, -22+tY)
-		screen.DrawImage(g.backgroundImages[i], bgOp)
-	}
-
-	for _, cell := range g.visible {
-		if cell == nil {
-			continue
+	if g.gameOver {
+		screen.Fill(lavaColor)
+	} else {
+		// Draw background.
+		for i := 0; i < 3; i++ {
+			bgOp := &ebiten.DrawImageOptions{}
+			bgOp.GeoM.Scale(2, 2)
+			tX, tY := -g.p.VelX, -g.p.VelY
+			tX, tY = tX/float64(3-i), tY/float64(3-i)
+			bgOp.GeoM.Translate(tX, -22+tY)
+			screen.DrawImage(g.backgroundImages[i], bgOp)
 		}
-		// Draw tiles.
-		for y := range cell.tiles {
-			for x, tileID := range cell.tiles[y] {
-				if tileID == 0 {
-					continue
+
+		for _, cell := range g.visible {
+			if cell == nil {
+				continue
+			}
+			// Draw tiles.
+			for y := range cell.tiles {
+				for x, tileID := range cell.tiles[y] {
+					if tileID == 0 {
+						continue
+					}
+					op := newOp(nil)
+					op.GeoM.Translate(cell.offsetX, cell.offsetY)
+					op.GeoM.Translate(float64(x*16), float64(y*16))
+					tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
+					if offscreen(tx, ty) {
+						continue
+					}
+					screen.DrawImage(g.tileImages[tileID], op)
 				}
-				op := newOp(nil)
+			}
+
+			// Draw creeps.
+			for _, creep := range cell.creeps {
+				baseOp := &ebiten.DrawImageOptions{}
+				if creep.dead {
+					baseOp.GeoM.Scale(1, -1)
+					baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
+				}
+				pos := creep.obj.Position()
+				x, y := pos.X, pos.Y
+				op := newOp(baseOp)
 				op.GeoM.Translate(cell.offsetX, cell.offsetY)
-				op.GeoM.Translate(float64(x*16), float64(y*16))
+				op.GeoM.Translate(x-8, y-8)
 				tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
 				if offscreen(tx, ty) {
 					continue
 				}
-				screen.DrawImage(g.tileImages[tileID], op)
+				screen.DrawImage(g.tileImages[creep.tileID], op)
 			}
 		}
 
-		// Draw creeps.
-		for _, creep := range cell.creeps {
-			baseOp := &ebiten.DrawImageOptions{}
-			if creep.dead {
-				baseOp.GeoM.Scale(1, -1)
-				baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
-			}
-			pos := creep.obj.Position()
-			x, y := pos.X, pos.Y
-			op := newOp(baseOp)
-			op.GeoM.Translate(cell.offsetX, cell.offsetY)
-			op.GeoM.Translate(x-8, y-8)
-			tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
-			if offscreen(tx, ty) {
-				continue
-			}
-			screen.DrawImage(g.tileImages[creep.tileID], op)
+		// Draw player.
+		baseOp := &ebiten.DrawImageOptions{}
+		if g.p.Direction {
+			baseOp.GeoM.Scale(-1, 1)
+			baseOp.GeoM.Translate(16, 0)
 		}
-	}
-
-	// Draw player.
-	playerPos := g.p.Object.Position()
-	baseOp := &ebiten.DrawImageOptions{}
-	if g.p.Direction {
-		baseOp.GeoM.Scale(-1, 1)
-		baseOp.GeoM.Translate(16, 0)
-	}
-	playerOp := newOp(baseOp)
-	playerOp.GeoM.Translate(playerPos.X-8, playerPos.Y-8)
-	if g.p.Grounded == 0 {
-		frame := 5
-		if g.p.VelY >= 0 {
-			frame = 6
-		} else if g.p.VelY >= -2 {
-			frame = 3
-		} else if g.p.VelY >= -8 {
-			frame = 4
-		}
-		if !g.p.Pink {
-			screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+		playerOp := newOp(baseOp)
+		playerOp.GeoM.Translate(playerPos.X-8, playerPos.Y-8)
+		if g.p.Grounded == 0 {
+			frame := 5
+			if g.p.VelY >= 0 {
+				frame = 6
+			} else if g.p.VelY >= -2 {
+				frame = 3
+			} else if g.p.VelY >= -8 {
+				frame = 4
+			}
+			if !g.p.Pink {
+				screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+			} else {
+				screen.DrawImage(g.playerPinkFrames[frame], playerOp)
+			}
 		} else {
-			screen.DrawImage(g.playerPinkFrames[frame], playerOp)
+			screen.DrawImage(g.playerImg, playerOp)
 		}
-	} else {
-		screen.DrawImage(g.playerImg, playerOp)
-	}
 
-	// Draw lava.
-	if g.cellY >= 0 {
-		startY := int(lavaY - g.camY + screenH/2)
-		if startY < screenH {
-			lavaRect := image.Rect(0, startY, screenW, screenH)
-			screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
+		// Draw lava.
+		if g.cellY >= 0 {
+			startY := int(lavaY - g.camY + screenH/2)
+			if startY < screenH {
+				lavaRect := image.Rect(0, startY, screenW, screenH)
+				screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
+			}
 		}
 	}
 
@@ -876,6 +904,18 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Draw score.
 	label = g.printer.Sprintf("%d", g.scoreDisplay)
 	g.drawScaled(screen, label, labelMargin, screenH-28-2, 2)
+
+	// Draw game over message.
+	if g.gameOver && g.gameOverTick < 90 {
+		var label string
+		if !g.gameOverMsg {
+			label = "GAME OVER"
+		} else {
+			label = "PRESS R TO RESTART"
+		}
+		labelX := float64(screenW - len(label)*12)
+		g.drawScaled(screen, label, labelX-labelMargin-1, screenH-28-2, 2)
+	}
 
 	if g.debug == 0 {
 		return
