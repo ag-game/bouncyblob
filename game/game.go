@@ -47,6 +47,8 @@ const (
 
 	lavaY = 20 * 16
 
+	maxVelY = cellH
+
 	sampleRate = 44100
 
 	maxDebug = 2
@@ -510,7 +512,6 @@ func (g *Game) Update() error {
 	}
 
 	const gravity = 0.05
-	const maxVelY = 64
 
 	near := g.p.Object.SelectTouchingCells(8).FilterShapes()
 	nearGround := near.ByTags(tagGround)
@@ -836,6 +837,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			bgOp.GeoM.Scale(2, 2)
 			tX, tY := -g.p.VelX, -g.p.VelY
 			tX, tY = tX/float64(3-i), tY/float64(3-i)
+			if tY > 22 {
+				tY = 22
+			}
 			bgOp.GeoM.Translate(tX, -22+tY)
 			screen.DrawImage(g.backgroundImages[i], bgOp)
 		}
@@ -924,7 +928,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	const labelMargin = 3
 
 	// Draw height.
-	label := g.printer.Sprintf("%dFT", (9.5*16-g.cellY*cellH-int(playerPos.Y))/4)
+	label := g.printer.Sprintf("%d FT", (9.5*16-g.cellY*cellH-int(playerPos.Y))/6)
 	g.drawScaled(screen, label, labelMargin, -2, 2)
 
 	// Draw score.
@@ -933,12 +937,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawScaled(screen, label, labelX-labelMargin-1, -2, 2)
 
 	// Draw velocity.
-	label = g.printer.Sprintf("%.1f", g.p.VelY/4)
+	label = g.printer.Sprintf("%.1f", g.p.VelY/6)
 	if g.p.VelY == 0 {
 		label = "+0.0"
 	} else if g.p.VelY > 0 {
 		label = "+" + label
 	}
+	label += " FT/S"
 	g.drawScaled(screen, label, labelMargin, screenH-28-2, 2)
 
 	// Draw game over message.

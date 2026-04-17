@@ -5,8 +5,6 @@ import (
 	"github.com/solarlune/resolv"
 )
 
-const collisionCellSize = 64
-
 type levelCell struct {
 	offsetX, offsetY float64
 
@@ -24,7 +22,7 @@ type levelCell struct {
 
 func newCell(seed int64, cellX int, cellY int) *levelCell {
 	c := &levelCell{
-		space: resolv.NewSpace(cellW, cellH, collisionCellSize, collisionCellSize),
+		space: resolv.NewSpace(cellW, cellH, 16, 16),
 		seed:  seed + int64(cellY)*1000000 + int64(cellX),
 	}
 	c.tiles = make([][]uint32, 36)
