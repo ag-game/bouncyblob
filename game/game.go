@@ -173,6 +173,7 @@ func playSound(name string, volume float64) *audio.Player {
 
 type Game struct {
 	camX, camY float64 // Camera position.
+	camScale   float64
 
 	p *Player
 
@@ -201,6 +202,8 @@ type Game struct {
 
 	fullscreen bool
 
+	zoomOut bool
+
 	score        int
 	scoreDisplay int
 
@@ -224,12 +227,12 @@ type Game struct {
 }
 
 func NewGame() *Game {
-	ebiten.SetScreenFilterEnabled(false)
-
 	g := &Game{
+		camScale:     1,
 		l:            LoadLevel("01"),
 		p:            NewPlayer(),
 		offscreenImg: ebiten.NewImage(screenW, screenH),
+		fullscreen:   true,
 		printer:      message.NewPrinter(language.English),
 	}
 	return g
@@ -334,7 +337,20 @@ func (g *Game) loadAudio() {
 
 func (g *Game) initialize() {
 	if !g.gameOver {
+		ebiten.SetWindowTitle("Bouncy Blob")
+		ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+		ebiten.SetCursorMode(ebiten.CursorModeHidden)
+		ebiten.SetScreenFilterEnabled(false)
+
+		if g.fullscreen {
+			ebiten.SetFullscreen(true)
+		}
+
 		g.loadAudio()
+
+		if g.zoomOut {
+			g.camScale = 0.5
+		}
 	} else {
 		g.seed = 0
 		g.score = 0
@@ -355,10 +371,6 @@ func (g *Game) initialize() {
 		g.seed = time.Now().Unix()
 	}
 	log.Printf("Seed %d", g.seed)
-
-	if g.fullscreen {
-		ebiten.SetFullscreen(true)
-	}
 
 	c := newCell(g.seed, 0, 0)
 	c.tiles = g.l.tiles
@@ -459,6 +471,10 @@ func (g *Game) SetMute(mute bool) {
 
 func (g *Game) SetFullscreen(fullscreen bool) {
 	g.fullscreen = fullscreen
+}
+
+func (g *Game) SetZoomOut(zoomOut bool) {
+	g.zoomOut = zoomOut
 }
 
 func (g *Game) SetDebug(debug int) {
@@ -814,6 +830,16 @@ func (g *Game) Update() error {
 	return nil
 }
 
+func (g *Game) drawSprite(newOp func(baseOp *ebiten.DrawImageOptions) *ebiten.DrawImageOptions, baseOp *ebiten.DrawImageOptions, screen *ebiten.Image, img *ebiten.Image, x float64, y float64) {
+	op := newOp(baseOp)
+	op.GeoM.Translate(x, y)
+	tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
+	if offscreen(tx, ty) {
+		return
+	}
+	screen.DrawImage(img, op)
+}
+
 func (g *Game) Draw(screen *ebiten.Image) {
 	playerPos := g.p.Object.Position()
 
@@ -854,14 +880,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 					if tileID == 0 {
 						continue
 					}
-					op := newOp(nil)
-					op.GeoM.Translate(cell.offsetX, cell.offsetY)
-					op.GeoM.Translate(float64(x*16), float64(y*16))
-					tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
-					if offscreen(tx, ty) {
-						continue
-					}
-					screen.DrawImage(g.tileImages[tileID], op)
+					spriteX, spriteY := cell.offsetX+float64(x*16), cell.offsetY+float64(y*16)
+					g.drawSprite(newOp, nil, screen, g.tileImages[tileID], spriteX, spriteY)
 				}
 			}
 
@@ -877,15 +897,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 					baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
 				}
 				pos := creep.obj.Position()
-				x, y := pos.X, pos.Y
-				op := newOp(baseOp)
-				op.GeoM.Translate(cell.offsetX, cell.offsetY)
-				op.GeoM.Translate(x-8, y-8)
-				tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
-				if offscreen(tx, ty) {
-					continue
-				}
-				screen.DrawImage(g.tileImages[creep.tileID], op)
+				spriteX, spriteY := cell.offsetX+pos.X-8, cell.offsetY+pos.Y-8
+				g.drawSprite(newOp, baseOp, screen, g.tileImages[creep.tileID], spriteX, spriteY)
 			}
 		}
 

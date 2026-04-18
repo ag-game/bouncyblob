@@ -10,21 +10,24 @@ import (
 
 func main() {
 	var (
-		seed       int64
-		mute       bool
-		fullscreen bool
-		debug      int
+		seed     int64
+		mute     bool
+		windowed bool
+		zoomOut  bool
+		debug    int
 	)
 	flag.Int64Var(&seed, "seed", 0, "seed")
 	flag.BoolVar(&mute, "mute", false, "start muted")
-	flag.BoolVar(&fullscreen, "fullscreen", false, "start fullscreen")
+	flag.BoolVar(&windowed, "windowed", false, "start windowed")
+	flag.BoolVar(&zoomOut, "zoom", false, "start zoomed out")
 	flag.IntVar(&debug, "debug", 0, "debug level")
 	flag.Parse()
 
 	g := game.NewGame()
 	g.SetSeed(seed)
 	g.SetMute(mute)
-	g.SetFullscreen(fullscreen)
+	g.SetFullscreen(!windowed)
+	g.SetZoomOut(zoomOut)
 	g.SetDebug(debug)
 
 	err := ebiten.RunGame(g)
