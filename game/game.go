@@ -175,6 +175,8 @@ type Game struct {
 	camX, camY float64 // Camera position.
 	camScale   float64
 
+	camOffsetX, camOffsetY float64
+
 	p *Player
 
 	l                *level
@@ -704,6 +706,9 @@ func (g *Game) Update() error {
 		g.camY += delta * camTargetRate
 	}
 
+	g.camOffsetX = -g.camX*g.camScale + screenW/2
+	g.camOffsetY = -g.camY*g.camScale + screenH/2
+
 	// Update center cell coordinates. Nine cells are visible at once:
 	// one center cell and eight neighbors.
 	var snapToPosition bool
@@ -833,6 +838,8 @@ func (g *Game) Update() error {
 func (g *Game) drawSprite(newOp func(baseOp *ebiten.DrawImageOptions) *ebiten.DrawImageOptions, baseOp *ebiten.DrawImageOptions, screen *ebiten.Image, img *ebiten.Image, x float64, y float64) {
 	op := newOp(baseOp)
 	op.GeoM.Translate(x, y)
+	op.GeoM.Scale(g.camScale, g.camScale)
+	op.GeoM.Translate(g.camOffsetX, g.camOffsetY)
 	tx, ty := op.GeoM.Element(0, 2), op.GeoM.Element(1, 2)
 	if offscreen(tx, ty) {
 		return
@@ -843,14 +850,11 @@ func (g *Game) drawSprite(newOp func(baseOp *ebiten.DrawImageOptions) *ebiten.Dr
 func (g *Game) Draw(screen *ebiten.Image) {
 	playerPos := g.p.Object.Position()
 
-	camOffsetX := -g.camX + screenW/2
-	camOffsetY := -g.camY + screenH/2
 	newOp := func(baseOp *ebiten.DrawImageOptions) *ebiten.DrawImageOptions {
 		op := baseOp
 		if op == nil {
 			op = &ebiten.DrawImageOptions{}
 		}
-		op.GeoM.Translate(camOffsetX, camOffsetY)
 		return op
 	}
 
@@ -908,8 +912,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			baseOp.GeoM.Scale(-1, 1)
 			baseOp.GeoM.Translate(16, 0)
 		}
-		playerOp := newOp(baseOp)
-		playerOp.GeoM.Translate(playerPos.X-8, playerPos.Y-8)
+		var playerSprite *ebiten.Image
 		if g.p.Grounded == 0 {
 			frame := 5
 			if g.p.VelY >= 0 {
@@ -920,13 +923,17 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				frame = 4
 			}
 			if !g.p.Pink {
-				screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+				//screen.DrawImage(g.playerGreenFrames[frame], playerOp)
+				playerSprite = g.playerGreenFrames[frame]
 			} else {
-				screen.DrawImage(g.playerPinkFrames[frame], playerOp)
+				//screen.DrawImage(g.playerPinkFrames[frame], playerOp)
+				playerSprite = g.playerPinkFrames[frame]
 			}
 		} else {
-			screen.DrawImage(g.playerImg, playerOp)
+			//screen.DrawImage(g.playerImg, playerOp)
+			playerSprite = g.playerImg
 		}
+		g.drawSprite(newOp, baseOp, screen, playerSprite, playerPos.X-8, playerPos.Y-8)
 
 		// Draw lava.
 		if g.cellY >= 0 {
@@ -988,12 +995,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 		cell.space.ForEachShape(func(shape resolv.IShape, index, maxCount int) bool {
 			pos := shape.Position()
-			if offscreen(camOffsetX+cell.offsetX+pos.X, camOffsetY+cell.offsetY+pos.Y) {
+			x, y := g.camOffsetX+(cell.offsetX+pos.X)*g.camScale, g.camOffsetY+(cell.offsetY+pos.Y)*g.camScale
+			if offscreen(x, y) {
 				return true
 			}
 			switch o := shape.(type) {
 			case *resolv.Circle:
-				vector.StrokeCircle(screen, float32(camOffsetX+cell.offsetX+o.Position().X), float32(camOffsetY+cell.offsetY+o.Position().Y), float32(o.Radius()), thickness, c, false)
+				vector.StrokeCircle(screen, float32(x), float32(y), float32(o.Radius()), thickness, c, false)
 			case *resolv.ConvexPolygon:
 				drawColor := c
 				tags := shape.Tags()
@@ -1005,7 +1013,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 					}
 				}
 				for _, l := range o.Lines() {
-					vector.StrokeLine(screen, float32(camOffsetX+cell.offsetX+l.Start.X), float32(camOffsetY+cell.offsetY+l.Start.Y), float32(camOffsetX+cell.offsetX+l.End.X), float32(camOffsetY+cell.offsetY+l.End.Y), thickness, drawColor, false)
+					vector.StrokeLine(screen, float32(g.camOffsetX+(cell.offsetX+l.Start.X)*g.camScale), float32(g.camOffsetY+(cell.offsetY+l.Start.Y)*g.camScale), float32(g.camOffsetX+(cell.offsetX+l.End.X)*g.camScale), float32(g.camOffsetY+(cell.offsetY+l.End.Y)*g.camScale), thickness, drawColor, false)
 				}
 			}
 			return true
