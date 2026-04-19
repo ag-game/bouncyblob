@@ -99,13 +99,13 @@ func (c *levelCell) generate() {
 						continue
 					}
 					// Add static (ground) creep.
-					if x%3 == 0 || x%5 == 0 || x%7 == 0 {
+					if (x+y)%3 == 0 || (x+y)%5 == 0 || (x+y)%7 == 0 {
 						creep := newCreep(creepStatic, c)
 						creep.obj.SetPosition(float64(x*16)+8, float64((y-1)*16)+8)
 					}
 
 					// Add air creep.
-					if y > 10 && (x%3 == 0 || x%5 == 0 || x%7 == 0) {
+					if y > 10 && ((x+y)%3 == 0 || (x+y)%5 == 0 || (x+y)%7 == 0) {
 						haveTile := c.tiles[y-10][x] != 0
 						if !haveTile {
 							creep := newCreep(creepDynamicAir, c)
