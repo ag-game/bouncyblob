@@ -968,19 +968,19 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	label := g.printer.Sprintf("%d FT", (9.5*16-g.cellY*cellH-int(playerPos.Y))/6)
 	g.drawScaled(screen, label, labelMargin, -2, 2)
 
-	// Draw score.
-	label = g.printer.Sprintf("%d", g.scoreDisplay)
-	labelX := float64(screenW - len(label)*12)
-	g.drawScaled(screen, label, labelX-labelMargin-1, -2, 2)
-
 	// Draw velocity.
-	label = g.printer.Sprintf("%.1f", g.p.VelY/6)
+	label = g.printer.Sprintf("%.0f", g.p.VelY/6*60)
 	if g.p.VelY == 0 {
-		label = "+0.0"
+		label = "+0"
 	} else if g.p.VelY > 0 {
 		label = "+" + label
 	}
 	label += " FT/S"
+	labelX := float64(screenW - len(label)*12)
+	g.drawScaled(screen, label, labelX-labelMargin-2, -2, 2)
+
+	// Draw score.
+	label = g.printer.Sprintf("%d", g.scoreDisplay)
 	g.drawScaled(screen, label, labelMargin, screenH-28-2, 2)
 
 	// Draw game over message.
