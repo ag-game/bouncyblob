@@ -78,9 +78,9 @@ var (
 		"jump":   0.6,
 		"music":  1,
 		"pause":  0.25,
-		"score1": 1,
-		"score2": 1,
-		"score3": 1,
+		"score1": 0.5,
+		"score2": 0.5,
+		"score3": 0.5,
 	}
 )
 
@@ -228,6 +228,16 @@ type Game struct {
 
 	initialized bool
 
+	highestVelocity        float64
+	highestVelocityAwarded bool
+
+	statusHighestVelocity int // Ticks to show highest velocity information.
+
+	highestHeight        float64
+	highestHeightAwarded bool
+
+	statusHighestHeight int // Ticks to show highest height information.
+
 	printer *message.Printer
 
 	debug int
@@ -254,13 +264,15 @@ type Game struct {
 
 func NewGame() *Game {
 	g := &Game{
-		camScale:       1,
-		camScaleTarget: 1,
-		l:              LoadLevel("01"),
-		p:              NewPlayer(),
-		offscreenImg:   ebiten.NewImage(screenW, screenH),
-		fullscreen:     runtime.GOARCH != "wasm",
-		printer:        message.NewPrinter(language.English),
+		camScale:        1,
+		camScaleTarget:  1,
+		l:               LoadLevel("01"),
+		p:               NewPlayer(),
+		offscreenImg:    ebiten.NewImage(screenW, screenH),
+		fullscreen:      runtime.GOARCH != "wasm",
+		printer:         message.NewPrinter(language.English),
+		highestVelocity: 10,
+		highestHeight:   6000,
 	}
 	return g
 }
@@ -709,6 +721,7 @@ func (g *Game) Update() error {
 					}
 					g.p.Object.Move(0, g.p.VelY)
 					g.p.Grounded = 0
+					g.highestVelocityAwarded = false
 
 					pct := -g.p.VelY / float64(maxVelY)
 					go playSound("jump", 1+2*pct)
@@ -744,6 +757,16 @@ func (g *Game) Update() error {
 
 	if g.p.VelY < -maxVelY {
 		g.p.VelY = -maxVelY
+	}
+
+	absVelocity := math.Abs(g.p.VelY)
+	if absVelocity > g.highestVelocity {
+		g.highestVelocity = absVelocity
+		if !g.highestVelocityAwarded {
+			go playSound("score2", 1)
+			g.highestVelocityAwarded = true
+			g.statusHighestVelocity = 60 * 5
+		}
 	}
 
 	if g.p.Grounded != 0 {
@@ -841,6 +864,17 @@ func (g *Game) Update() error {
 	})
 
 	g.p.Object.Move(g.p.VelX, g.p.VelY)
+	if g.p.VelY < 0 {
+		height := 9.5*16 - float64(g.cellY*cellH) - g.p.Object.Position().Y
+		if height > g.highestHeight {
+			g.highestHeight = height
+			if !g.highestHeightAwarded {
+				go playSound("score3", 1)
+				g.highestHeightAwarded = true
+				g.statusHighestHeight = 60 * 5
+			}
+		}
+	}
 
 	if g.cellY >= 0 && g.p.Object.Position().Y >= lavaY {
 		g.gameOver = true
@@ -1000,6 +1034,12 @@ func (g *Game) Update() error {
 			delta = 1
 		}
 		g.scoreDisplay += delta
+	}
+
+	if g.statusHighestVelocity != 0 {
+		g.statusHighestVelocity--
+	} else if g.statusHighestHeight != 0 {
+		g.statusHighestHeight--
 	}
 
 	g.tick++
@@ -1172,15 +1212,16 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	label = ""
 	if g.inputMode {
 		label = fmt.Sprintf("SEED %s_", g.inputText)
-	} else {
-		// Draw game over message.
-		if g.gameOver && g.gameOverTick < 90 {
-			if !g.gameOverMsg {
-				label = "GAME OVER"
-			} else {
-				label = "PRESS R TO RESTART"
-			}
+	} else if g.gameOver && g.gameOverTick < 90 { // Draw game over message.
+		if !g.gameOverMsg {
+			label = "GAME OVER"
+		} else {
+			label = "PRESS R TO RESTART"
 		}
+	} else if g.statusHighestVelocity != 0 {
+		label = g.printer.Sprintf("NEW SPEED RECORD %.0f FT/S", g.highestVelocity/6*60)
+	} else if g.statusHighestHeight != 0 {
+		label = g.printer.Sprintf("NEW HEIGHT RECORD %.0f FT", g.highestHeight/6)
 	}
 	if label != "" {
 		labelX := float64(screenW - len(label)*12)
