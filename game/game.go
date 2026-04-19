@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -206,6 +207,8 @@ type Game struct {
 
 	seed int64
 
+	manualSeed bool
+
 	mute bool
 
 	fullscreen bool
@@ -237,6 +240,9 @@ type Game struct {
 	exitTick int
 
 	gameOver bool
+
+	inputMode bool
+	inputText string
 }
 
 func NewGame() *Game {
@@ -367,7 +373,9 @@ func (g *Game) initialize() {
 			g.camScaleTarget = 0.25
 		}
 	} else {
-		g.seed = 0
+		if !g.manualSeed {
+			g.seed = 0
+		}
 		g.score = 0
 		g.scoreDisplay = 0
 		g.cellX, g.cellY = 0, 0
@@ -379,6 +387,7 @@ func (g *Game) initialize() {
 		g.retryTick = 0
 		g.gameOverTick = 0
 		g.gameOverMsg = false
+		g.inputMode = false
 	}
 
 	g.cells = make(map[string]*levelCell)
@@ -488,6 +497,7 @@ func (g *Game) drawScaled(screen *ebiten.Image, message string, x float64, y flo
 
 func (g *Game) SetSeed(seed int64) {
 	g.seed = seed
+	g.manualSeed = g.seed != 0
 }
 
 func (g *Game) SetMute(mute bool) {
@@ -528,6 +538,44 @@ func (g *Game) Update() error {
 		}
 	}
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyS) && ebiten.IsKeyPressed(ebiten.KeyControl) {
+		g.inputMode = true
+		g.inputText = ""
+	}
+
+	if g.inputMode && ebiten.IsKeyPressed(ebiten.KeyEscape) {
+		g.inputMode = false
+		return nil
+	}
+
+	if g.inputMode {
+		for _, r := range ebiten.AppendInputChars(nil) {
+			switch r {
+			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+				g.inputText += string(r)
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyBackspace) {
+			l := len(g.inputText)
+			if l > 0 {
+				g.inputText = g.inputText[:l-1]
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+			v, err := strconv.ParseInt(g.inputText, 10, 64)
+			if err != nil {
+				v = 0
+			}
+			g.seed = v
+			g.manualSeed = g.seed != 0
+
+			g.gameOver = true
+			g.initialize()
+			g.gameOver = false
+			return nil
+		}
+	}
+
 	if runtime.GOARCH != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
 		g.exitTick++
 		if g.exitTick == 90 {
@@ -542,6 +590,11 @@ func (g *Game) Update() error {
 		if inpututil.IsKeyJustPressed(ebiten.KeyR) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.IsKeyJustPressed(ebiten.KeyDelete) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || len(inpututil.AppendJustPressedTouchIDs(nil)) != 0 {
 			g.initialize()
 			g.gameOver = false
+		}
+
+		g.tick++
+		if g.tick == 60 {
+			g.tick = 0
 		}
 
 		g.gameOverTick++
@@ -1086,14 +1139,20 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	label = g.printer.Sprintf("%d", g.scoreDisplay)
 	g.drawScaled(screen, label, labelMargin, screenH-28-2, 2)
 
-	// Draw game over message.
-	if g.gameOver && g.gameOverTick < 90 {
-		var label string
-		if !g.gameOverMsg {
-			label = "GAME OVER"
-		} else {
-			label = "PRESS R TO RESTART"
+	label = ""
+	if g.inputMode {
+		label = fmt.Sprintf("SEED %s_", g.inputText)
+	} else {
+		// Draw game over message.
+		if g.gameOver && g.gameOverTick < 90 {
+			if !g.gameOverMsg {
+				label = "GAME OVER"
+			} else {
+				label = "PRESS R TO RESTART"
+			}
 		}
+	}
+	if label != "" {
 		labelX := float64(screenW - len(label)*12)
 		g.drawScaled(screen, label, labelX-labelMargin-1, screenH-28-2, 2)
 	}
