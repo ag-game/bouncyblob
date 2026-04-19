@@ -229,6 +229,8 @@ type Game struct {
 	gameOverTick int
 	gameOverMsg  bool
 
+	retryTick int
+
 	exitTick int
 
 	gameOver bool
@@ -371,6 +373,7 @@ func (g *Game) initialize() {
 		g.p.LastVelY = 0
 		g.p.Grounded = 0
 		g.tick = 0
+		g.retryTick = 0
 		g.gameOverTick = 0
 		g.gameOverMsg = false
 	}
@@ -544,6 +547,24 @@ func (g *Game) Update() error {
 			g.gameOverMsg = !g.gameOverMsg
 		}
 		return nil
+	}
+
+	if g.retryTick == 0 && (inpututil.IsKeyJustPressed(ebiten.KeyR) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.IsKeyJustPressed(ebiten.KeyDelete)) {
+		g.retryTick = 1
+	}
+	if g.retryTick != 0 {
+		if ebiten.IsKeyPressed(ebiten.KeyR) || ebiten.IsKeyPressed(ebiten.KeyBackspace) || ebiten.IsKeyPressed(ebiten.KeyDelete) {
+			g.retryTick++
+			if g.retryTick == 180 {
+				go playSound("die", 1)
+				g.gameOver = true
+				g.initialize()
+				g.gameOver = false
+				return nil
+			}
+		} else {
+			g.retryTick = 0
+		}
 	}
 
 	const gravity = 0.05
@@ -739,7 +760,7 @@ func (g *Game) Update() error {
 		delta := g.camScaleTarget - g.camScale
 		if delta != 0 {
 			if delta < 0 {
-				g.camScale += delta * 0.01
+				g.camScale += delta * 0.005
 			} else {
 				g.camScale += delta * 0.1
 			}
@@ -1001,6 +1022,15 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				screen.SubImage(lavaRect).(*ebiten.Image).Fill(lavaColor)
 			}
 		}
+	}
+
+	if g.retryTick >= 30 {
+		pct := float32(g.retryTick-30) / float32(150)
+		g.offscreenImg.Clear()
+		g.offscreenImg.Fill(lavaColor)
+		op := &ebiten.DrawImageOptions{}
+		op.ColorScale.ScaleAlpha(pct)
+		screen.DrawImage(g.offscreenImg, op)
 	}
 
 	const labelMargin = 3
