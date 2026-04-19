@@ -238,6 +238,11 @@ type Game struct {
 
 	statusHighestHeight int // Ticks to show highest height information.
 
+	highestScore        int
+	highestScoreAwarded bool
+
+	statusHighestScore int // Ticks to show highest height information.
+
 	printer *message.Printer
 
 	debug int
@@ -273,6 +278,7 @@ func NewGame() *Game {
 		printer:         message.NewPrinter(language.English),
 		highestVelocity: 10,
 		highestHeight:   6000,
+		highestScore:    100000,
 	}
 	return g
 }
@@ -842,6 +848,15 @@ func (g *Game) Update() error {
 		},
 	})
 
+	if g.score > g.highestScore {
+		g.highestScore = g.score
+		if !g.highestScoreAwarded {
+			go playSound("score1", 1)
+			g.highestScoreAwarded = true
+			g.statusHighestScore = 60 * 5
+		}
+	}
+
 	checkVec := resolv.NewVector(0, g.p.VelY)
 
 	// Handle ground collisions.
@@ -1040,6 +1055,8 @@ func (g *Game) Update() error {
 		g.statusHighestVelocity--
 	} else if g.statusHighestHeight != 0 {
 		g.statusHighestHeight--
+	} else if g.statusHighestScore != 0 {
+		g.statusHighestScore--
 	}
 
 	g.tick++
@@ -1222,6 +1239,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		label = g.printer.Sprintf("NEW SPEED RECORD %.0f FT/S", g.highestVelocity/6*60)
 	} else if g.statusHighestHeight != 0 {
 		label = g.printer.Sprintf("NEW HEIGHT RECORD %.0f FT", g.highestHeight/6)
+	} else if g.statusHighestScore != 0 {
+		label = g.printer.Sprintf("NEW SCORE RECORD %d", g.highestScore)
 	}
 	if label != "" {
 		labelX := float64(screenW - len(label)*12)
