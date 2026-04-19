@@ -64,19 +64,23 @@ var (
 	Players      = make(map[string]chan *audio.Player)
 
 	SoundVolumes = map[string]float64{
-		"die":   0.4,
-		"hit0":  0.4,
-		"hit1":  0.4,
-		"hit2":  0.4,
-		"hit3":  0.4,
-		"hit4":  0.4,
-		"hit5":  0.4,
-		"hit6":  0.4,
-		"hit7":  0.4,
-		"hit8":  0.4,
-		"hit9":  0.4,
-		"jump":  0.6,
-		"music": 1,
+		"die":    0.4,
+		"hit0":   0.4,
+		"hit1":   0.4,
+		"hit2":   0.4,
+		"hit3":   0.4,
+		"hit4":   0.4,
+		"hit5":   0.4,
+		"hit6":   0.4,
+		"hit7":   0.4,
+		"hit8":   0.4,
+		"hit9":   0.4,
+		"jump":   0.6,
+		"music":  1,
+		"pause":  0.25,
+		"score1": 1,
+		"score2": 1,
+		"score3": 1,
 	}
 )
 
@@ -234,6 +238,9 @@ type Game struct {
 
 	gameOverTick int
 	gameOverMsg  bool
+
+	pause      bool
+	pauseMusic bool
 
 	retryTick int
 
@@ -576,6 +583,18 @@ func (g *Game) Update() error {
 		}
 	}
 
+	if !g.gameOver && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		go playSound("pause", 1)
+		g.pause = !g.pause
+		if g.pause && g.musicPlayer.IsPlaying() {
+			g.musicPlayer.Pause()
+			g.pauseMusic = true
+		} else if !g.pause && g.pauseMusic {
+			g.musicPlayer.Play()
+			g.pauseMusic = false
+		}
+	}
+
 	if runtime.GOARCH != "wasm" && ebiten.IsKeyPressed(ebiten.KeyEscape) {
 		g.exitTick++
 		if g.exitTick == 90 {
@@ -601,6 +620,14 @@ func (g *Game) Update() error {
 		if g.gameOverTick == 120 {
 			g.gameOverTick = 0
 			g.gameOverMsg = !g.gameOverMsg
+		}
+		return nil
+	}
+
+	if g.pause {
+		g.tick++
+		if g.tick == 60 {
+			g.tick = 0
 		}
 		return nil
 	}
@@ -1007,6 +1034,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		if op == nil {
 			op = &ebiten.DrawImageOptions{}
 		}
+		if g.pause {
+			op.ColorM.ChangeHSV(0, 0, 1)
+		}
 		return op
 	}
 
@@ -1015,7 +1045,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	} else {
 		// Draw background.
 		for i := 0; i < 3; i++ {
-			bgOp := &ebiten.DrawImageOptions{}
+			bgOp := newOp(nil)
 			bgOp.GeoM.Scale(2, 2)
 			tX, tY := -g.p.VelX, -g.p.VelY
 			if tX > 2 {
