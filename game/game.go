@@ -883,11 +883,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			bgOp := &ebiten.DrawImageOptions{}
 			bgOp.GeoM.Scale(2, 2)
 			tX, tY := -g.p.VelX, -g.p.VelY
+			if tX > 2 {
+				tX = 2
+			}
 			tX, tY = tX/float64(3-i), tY/float64(3-i)
 			if tY > 22 {
 				tY = 22
 			}
-			bgOp.GeoM.Translate(tX, -22+tY)
+			bgOp.GeoM.Translate(-2+tX, -22+tY)
 			screen.DrawImage(g.backgroundImages[i], bgOp)
 		}
 
@@ -995,10 +998,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawScaled(screen, label, labelX-labelMargin-1, screenH-28-2, 2)
 	}
 
+	const debugX, debugY = 3, 26
 	if g.debug == 0 {
 		return
 	} else if g.debug == 1 {
-		ebitenutil.DebugPrint(screen, fmt.Sprintf("FPS %.0f\nTPS %.0f", ebiten.ActualFPS(), ebiten.ActualTPS()))
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS %.0f\nTPS %.0f", ebiten.ActualFPS(), ebiten.ActualTPS()), debugX, debugY)
 		return
 	}
 	const thickness = 2
@@ -1037,7 +1041,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		})
 	}
 
-	ebitenutil.DebugPrint(screen, fmt.Sprintf("POS %.1f,%.1f\nVEL %.1f,%.1f\nCEL %d,%d\nFPS %.0f\nTPS %.0f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY, g.cellX, g.cellY, ebiten.ActualFPS(), ebiten.ActualTPS()))
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("POS %.1f,%.1f\nVEL %.1f,%.1f\nCEL %d,%d\nFPS %.0f\nTPS %.0f", g.p.Object.Position().X, g.p.Object.Position().Y, g.p.VelX, g.p.VelY, g.cellX, g.cellY, ebiten.ActualFPS(), ebiten.ActualTPS()), debugX, debugY)
 }
 
 func rectOverlaps(r1 image.Rectangle, r2 image.Rectangle) bool {
