@@ -353,7 +353,6 @@ func (g *Game) initialize() {
 	if !g.gameOver {
 		ebiten.SetWindowTitle("Bouncy Blob")
 		ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-		ebiten.SetCursorMode(ebiten.CursorModeHidden)
 		ebiten.SetScreenClearedEveryFrame(false)
 		ebiten.SetScreenFilterEnabled(false)
 
@@ -540,7 +539,7 @@ func (g *Game) Update() error {
 	}
 
 	if g.gameOver {
-		if inpututil.IsKeyJustPressed(ebiten.KeyR) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.IsKeyJustPressed(ebiten.KeyDelete) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyR) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || inpututil.IsKeyJustPressed(ebiten.KeyDelete) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || len(inpututil.AppendJustPressedTouchIDs(nil)) != 0 {
 			g.initialize()
 			g.gameOver = false
 		}
@@ -587,7 +586,14 @@ func (g *Game) Update() error {
 	*/
 
 	// Handle player input.
-	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+	pressedJump := inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace)
+	if !pressedJump {
+		pressedJump = inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+		if !pressedJump {
+			pressedJump = len(inpututil.AppendJustPressedTouchIDs(nil)) != 0
+		}
+	}
+	if pressedJump {
 		const bounceThreshold = 16
 		const maxBounce = 1
 		var handled bool
@@ -686,8 +692,25 @@ func (g *Game) Update() error {
 	}
 
 	// Prototyping.
-	pressLeft := ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft)
-	pressRight := ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight)
+	touchIDs := ebiten.AppendTouchIDs(nil) // TODO optimize
+	var pressLeft, pressRight bool
+	x := -1
+	if len(touchIDs) != 0 {
+		x, _ = ebiten.TouchPosition(touchIDs[0])
+	} else if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) {
+		x, _ = ebiten.CursorPosition()
+	}
+	if x >= 0 {
+		const clickMargin = 8
+		if x <= screenW/2-clickMargin {
+			pressLeft = true
+		} else if x >= screenW/2+clickMargin {
+			pressRight = true
+		}
+	} else {
+		pressLeft = ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft)
+		pressRight = ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight)
+	}
 	if pressLeft {
 		g.p.VelX -= 0.1
 		if !pressRight {
