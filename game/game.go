@@ -225,7 +225,10 @@ type Game struct {
 
 	debug int
 
-	tick         int
+	tick int
+
+	drawTick int
+
 	gameOverTick int
 	gameOverMsg  bool
 
@@ -351,6 +354,7 @@ func (g *Game) initialize() {
 		ebiten.SetWindowTitle("Bouncy Blob")
 		ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 		ebiten.SetCursorMode(ebiten.CursorModeHidden)
+		ebiten.SetScreenClearedEveryFrame(false)
 		ebiten.SetScreenFilterEnabled(false)
 
 		if g.fullscreen {
@@ -915,6 +919,11 @@ func (g *Game) drawSprite(newOp func(baseOp *ebiten.DrawImageOptions) *ebiten.Dr
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	if g.drawTick == g.tick {
+		return
+	}
+	g.drawTick = g.tick
+
 	playerPos := g.p.Object.Position()
 
 	newOp := func(baseOp *ebiten.DrawImageOptions) *ebiten.DrawImageOptions {
