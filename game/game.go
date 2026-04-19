@@ -173,7 +173,9 @@ func playSound(name string, volume float64) *audio.Player {
 
 type Game struct {
 	camX, camY float64 // Camera position.
-	camScale   float64
+
+	camScale       float64
+	camScaleTarget float64
 
 	camOffsetX, camOffsetY float64
 
@@ -230,12 +232,13 @@ type Game struct {
 
 func NewGame() *Game {
 	g := &Game{
-		camScale:     1,
-		l:            LoadLevel("01"),
-		p:            NewPlayer(),
-		offscreenImg: ebiten.NewImage(screenW, screenH),
-		fullscreen:   true,
-		printer:      message.NewPrinter(language.English),
+		camScale:       1,
+		camScaleTarget: 1,
+		l:              LoadLevel("01"),
+		p:              NewPlayer(),
+		offscreenImg:   ebiten.NewImage(screenW, screenH),
+		fullscreen:     true,
+		printer:        message.NewPrinter(language.English),
 	}
 	return g
 }
@@ -351,7 +354,8 @@ func (g *Game) initialize() {
 		g.loadAudio()
 
 		if g.zoomOut {
-			g.camScale = 0.5
+			g.camScale = 0.25
+			g.camScaleTarget = 0.25
 		}
 	} else {
 		g.seed = 0
@@ -694,47 +698,54 @@ func (g *Game) Update() error {
 		go playSound("die", 1)
 	}
 
-	const camTargetRate = 1 // Easing disabled due to stuttering when crossing cell boundaries.
-	x := g.p.Object.Position().X
-	if g.camX != x {
-		delta := x - g.camX
-		g.camX += delta * camTargetRate
-	}
-	y := g.p.Object.Position().Y
-	if g.camY != y {
-		delta := y - g.camY
-		g.camY += delta * camTargetRate
+	if !g.zoomOut {
+		scale := float64(7) / math.Abs(g.p.VelY)
+		if scale < 0.25 {
+			scale = 0.25
+		} else if scale > 1 {
+			scale = 1
+		}
+		g.camScaleTarget = scale
+
+		delta := g.camScaleTarget - g.camScale
+		if delta != 0 {
+			if delta < 0 {
+				g.camScale += delta * 0.01
+			} else {
+				g.camScale += delta * 0.1
+			}
+			if delta < 0 {
+				if g.camScale < g.camScaleTarget {
+					g.camScale = g.camScaleTarget
+				}
+			} else {
+				if g.camScale > g.camScaleTarget {
+					g.camScale = g.camScaleTarget
+				}
+			}
+		}
 	}
 
-	g.camOffsetX = -g.camX*g.camScale + screenW/2
-	g.camOffsetY = -g.camY*g.camScale + screenH/2
+	playerPos := g.p.Object.Position()
+	g.camX, g.camY = playerPos.X, playerPos.Y
 
 	// Update center cell coordinates. Nine cells are visible at once:
 	// one center cell and eight neighbors.
-	var snapToPosition bool
 	pos := g.p.Object.Position()
 	pX, pY := pos.X, pos.Y
 	if pX < 0 {
 		g.cellX--
 		g.p.Object.SetX(cellW + pX)
-		snapToPosition = true
 	} else if pX >= cellW {
 		g.cellX++
 		g.p.Object.SetX(pX - cellW)
-		snapToPosition = true
 	}
 	if pY < 0 {
 		g.cellY--
 		g.p.Object.SetY(cellH + pY)
-		snapToPosition = true
 	} else if pY >= cellH {
 		g.cellY++
 		g.p.Object.SetY(pY - cellH)
-		snapToPosition = true
-	}
-	if snapToPosition {
-		pos := g.p.Object.Position()
-		g.camX, g.camY = pos.X, pos.Y
 	}
 
 	// Update list of visible cells.
@@ -764,6 +775,12 @@ func (g *Game) Update() error {
 		}
 	}
 	g.visible = visible
+
+	playerPos = g.p.Object.Position()
+	g.camX, g.camY = playerPos.X, playerPos.Y
+
+	g.camOffsetX = -g.camX*g.camScale + screenW/2
+	g.camOffsetY = -g.camY*g.camScale + screenH/2
 
 	// Update creeps.
 	for _, cell := range g.visible {
