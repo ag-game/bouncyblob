@@ -721,11 +721,18 @@ func (g *Game) Update() error {
 	}
 
 	if !g.zoomOut {
-		scale := float64(7) / math.Abs(g.p.VelY)
-		if scale < 0.25 {
-			scale = 0.25
-		} else if scale > 1 {
-			scale = 1
+		vY := math.Abs(g.p.VelY) - 0.5
+		if vY < 0 {
+			vY = 0
+		}
+		scale := float64(1)
+		if vY != 0 {
+			scale = float64(5) / vY
+			if scale < 0.5 {
+				scale = 0.5
+			} else if scale > 1 {
+				scale = 1
+			}
 		}
 		g.camScaleTarget = scale
 
@@ -917,6 +924,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 
 		for _, drawTileID := range allTileIDs {
+			img := g.tileImages[drawTileID]
 			for _, cell := range g.visible {
 				if cell == nil {
 					continue
@@ -924,7 +932,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				// Draw tiles.
 				for _, tileCoords := range cell.paintTiles[drawTileID] {
 					spriteX, spriteY := cell.offsetX+float64(tileCoords[0]*16), cell.offsetY+float64(tileCoords[1]*16)
-					g.drawSprite(newOp, nil, screen, g.tileImages[drawTileID], spriteX, spriteY)
+					g.drawSprite(newOp, nil, screen, img, spriteX, spriteY)
 				}
 			}
 		}
@@ -933,6 +941,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			13, 28,
 		}
 		for _, drawTileID := range creepTileIDs {
+			img := g.tileImages[drawTileID]
 			for _, cell := range g.visible {
 				// Draw creeps.
 				for _, creep := range cell.creeps {
@@ -950,7 +959,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 					}
 					pos := creep.obj.Position()
 					spriteX, spriteY := cell.offsetX+pos.X-8, cell.offsetY+pos.Y-8
-					g.drawSprite(newOp, baseOp, screen, g.tileImages[creep.tileID], spriteX, spriteY)
+					g.drawSprite(newOp, baseOp, screen, img, spriteX, spriteY)
 				}
 			}
 		}
