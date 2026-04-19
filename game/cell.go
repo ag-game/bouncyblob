@@ -1,6 +1,8 @@
 package game
 
 import (
+	"slices"
+
 	"github.com/aquilax/go-perlin"
 	"github.com/solarlune/resolv"
 )
@@ -9,6 +11,8 @@ type levelCell struct {
 	offsetX, offsetY float64
 
 	tiles [][]uint32
+
+	paintTiles [][][2]uint32
 
 	solids resolv.ShapeCollection
 
@@ -21,9 +25,11 @@ type levelCell struct {
 }
 
 func newCell(seed int64, cellX int, cellY int) *levelCell {
+	maxTileID := slices.Max(allTileIDs)
 	c := &levelCell{
-		space: resolv.NewSpace(cellW, cellH, 16, 16),
-		seed:  seed + int64(cellY)*1000000 + int64(cellX),
+		paintTiles: make([][][2]uint32, maxTileID+1),
+		space:      resolv.NewSpace(cellW, cellH, 16, 16),
+		seed:       seed + int64(cellY)*1000000 + int64(cellX),
 	}
 	c.tiles = make([][]uint32, cellH/16)
 	for y := range cellH / 16 {
@@ -83,6 +89,10 @@ func (c *levelCell) generate() {
 					tileID = 70
 				}
 				c.tiles[y][x] = tileID
+			}
+
+			if tileID != 0 {
+				c.paintTiles[tileID] = append(c.paintTiles[tileID], [2]uint32{uint32(x), uint32(y)})
 			}
 
 			// Add collision rects.

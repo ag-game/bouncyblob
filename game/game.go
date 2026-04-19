@@ -87,6 +87,10 @@ var (
 	debugCreepColor  = color.RGBA{0, 255, 0, 255}
 )
 
+var allTileIDs = []uint32{
+	8, 9, 10, 11, 12, 27, 39, 42, 57, 68, 69, 70, 71, 99,
+}
+
 // audioStream is an audio stream.
 type audioStream interface {
 	io.ReadSeeker
@@ -384,6 +388,15 @@ func (g *Game) initialize() {
 	c.space.Add(c.solids...)
 	c.space.Add(g.p.Object)
 
+	for y := range c.tiles {
+		for x, tileID := range c.tiles[y] {
+			if tileID == 0 {
+				continue
+			}
+			c.paintTiles[tileID] = append(c.paintTiles[tileID], [2]uint32{uint32(x), uint32(y)})
+		}
+	}
+
 	creep := newCreep(creepStatic, c)
 	creep.obj.SetPosition(38*16+8, 3*16+8)
 
@@ -535,9 +548,18 @@ func (g *Game) Update() error {
 
 	const gravity = 0.05
 
-	near := g.p.Object.SelectTouchingCells(8).FilterShapes()
+	near := g.p.Object.SelectTouchingCells(1).FilterShapes()
 	nearGround := near.ByTags(tagGround)
 	nearCreeps := near.ByTags(tagCreep)
+
+	/*
+		var nearGround resolv.ShapeCollection
+		var nearCreeps resolv.ShapeCollection
+		if g.lastCell != nil {
+			nearGround = g.lastCell.solids
+			nearCreeps = g.lastCell.creepShapes
+		}
+	*/
 
 	// Handle player input.
 	if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
@@ -894,35 +916,42 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			screen.DrawImage(g.backgroundImages[i], bgOp)
 		}
 
-		for _, cell := range g.visible {
-			if cell == nil {
-				continue
+		for _, drawTileID := range allTileIDs {
+			for _, cell := range g.visible {
+				if cell == nil {
+					continue
+				}
+				// Draw tiles.
+				for _, tileCoords := range cell.paintTiles[drawTileID] {
+					spriteX, spriteY := cell.offsetX+float64(tileCoords[0]*16), cell.offsetY+float64(tileCoords[1]*16)
+					g.drawSprite(newOp, nil, screen, g.tileImages[drawTileID], spriteX, spriteY)
+				}
 			}
-			// Draw tiles.
-			for y := range cell.tiles {
-				for x, tileID := range cell.tiles[y] {
-					if tileID == 0 {
+		}
+
+		creepTileIDs := []uint32{
+			13, 28,
+		}
+		for _, drawTileID := range creepTileIDs {
+			for _, cell := range g.visible {
+				// Draw creeps.
+				for _, creep := range cell.creeps {
+					if creep.tileID != drawTileID {
 						continue
 					}
-					spriteX, spriteY := cell.offsetX+float64(x*16), cell.offsetY+float64(y*16)
-					g.drawSprite(newOp, nil, screen, g.tileImages[tileID], spriteX, spriteY)
+					baseOp := &ebiten.DrawImageOptions{}
+					if creep.flyDirection {
+						baseOp.GeoM.Scale(-1, 1)
+						baseOp.GeoM.Translate(16, 0)
+					}
+					if creep.dead {
+						baseOp.GeoM.Scale(1, -1)
+						baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
+					}
+					pos := creep.obj.Position()
+					spriteX, spriteY := cell.offsetX+pos.X-8, cell.offsetY+pos.Y-8
+					g.drawSprite(newOp, baseOp, screen, g.tileImages[creep.tileID], spriteX, spriteY)
 				}
-			}
-
-			// Draw creeps.
-			for _, creep := range cell.creeps {
-				baseOp := &ebiten.DrawImageOptions{}
-				if creep.flyDirection {
-					baseOp.GeoM.Scale(-1, 1)
-					baseOp.GeoM.Translate(16, 0)
-				}
-				if creep.dead {
-					baseOp.GeoM.Scale(1, -1)
-					baseOp.GeoM.Translate(0, 24) // Translate image near original position after flipping.
-				}
-				pos := creep.obj.Position()
-				spriteX, spriteY := cell.offsetX+pos.X-8, cell.offsetY+pos.Y-8
-				g.drawSprite(newOp, baseOp, screen, g.tileImages[creep.tileID], spriteX, spriteY)
 			}
 		}
 

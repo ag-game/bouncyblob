@@ -16,7 +16,7 @@ const (
 
 type creep struct {
 	t             creepType
-	tileID        int
+	tileID        uint32
 	obj           *resolv.ConvexPolygon
 	velY          float64
 	flyDirection  bool
@@ -26,7 +26,7 @@ type creep struct {
 }
 
 func newCreep(t creepType, cell *levelCell) *creep {
-	tileID := 13
+	tileID := uint32(13)
 	if t == creepDynamicAir {
 		tileID = 28
 	}
@@ -43,6 +43,7 @@ func newCreep(t creepType, cell *levelCell) *creep {
 
 	cell.space.Add(c.obj)
 	cell.creeps = append(cell.creeps, c)
+	cell.creepShapes = append(cell.creepShapes, c.obj)
 	return c
 }
 
