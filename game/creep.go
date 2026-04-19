@@ -49,9 +49,9 @@ func newCreep(t creepType, cell *levelCell) *creep {
 func (c *creep) hit(speed float64, lastVelY float64) int {
 	c.dead = true
 	c.velY = -math.Max(1, math.Max(lastVelY*0.8, math.Abs(speed*0.8)))
-	baseScore := float64(150)
+	baseScore := float64(15)
 	if c.t == creepDynamicAir {
-		baseScore = 400
+		baseScore = 40
 	}
 	return int(baseScore * math.Abs(c.velY))
 }
