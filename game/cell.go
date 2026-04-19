@@ -25,9 +25,9 @@ func newCell(seed int64, cellX int, cellY int) *levelCell {
 		space: resolv.NewSpace(cellW, cellH, 16, 16),
 		seed:  seed + int64(cellY)*1000000 + int64(cellX),
 	}
-	c.tiles = make([][]uint32, 36)
-	for y := range 36 {
-		c.tiles[y] = make([]uint32, 64)
+	c.tiles = make([][]uint32, cellH/16)
+	for y := range cellH / 16 {
+		c.tiles[y] = make([]uint32, cellW/16)
 	}
 	return c
 }
@@ -59,7 +59,7 @@ func (c *levelCell) generate() {
 	}
 
 	// Remove edge tiles to allow player to transition between cells smoothly.
-	for x := range 64 {
+	for x := range cellW / 16 {
 		c.tiles[0][x] = 0
 		c.tiles[35][x] = 0
 	}
