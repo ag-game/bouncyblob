@@ -274,7 +274,7 @@ func NewGame() *Game {
 		l:               LoadLevel("01"),
 		p:               NewPlayer(),
 		offscreenImg:    ebiten.NewImage(screenW, screenH),
-		fullscreen:      runtime.GOARCH != "wasm",
+		fullscreen:      true,
 		printer:         message.NewPrinter(language.English),
 		highestVelocity: 10,
 		highestHeight:   6000,
