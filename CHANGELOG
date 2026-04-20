@@ -1,0 +1,11 @@
+1.0.1:
+- Increase max speed
+- Draw tiles in batches
+- Zoom camera out as speed increases
+- Track highest velocity, height and score
+- Support pausing game
+- Support manually entering seed
+- Support mouse and touchscreen input
+
+1.0.0:
+- Initial release
