@@ -413,6 +413,9 @@ func (g *Game) initialize() {
 		g.gameOverTick = 0
 		g.gameOverMsg = false
 		g.inputMode = false
+		g.highestVelocityAwarded = false
+		g.highestHeightAwarded = false
+		g.highestScoreAwarded = false
 	}
 
 	g.cells = make(map[string]*levelCell)
@@ -1244,7 +1247,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	if label != "" {
 		labelX := float64(screenW - len(label)*12)
-		g.drawScaled(screen, label, labelX-labelMargin-1, screenH-28-2, 2)
+		g.drawScaled(screen, label, labelX-labelMargin-2, screenH-28-2, 2)
 	}
 
 	const debugX, debugY = 3, 26
